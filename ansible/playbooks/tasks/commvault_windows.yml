@@ -1,0 +1,39 @@
+# The server and the agent install the same way: a custom package, Setup.exe with the install.xml that answers for us.
+# installers_role says which one.
+- name: Unpack the package
+  community.windows.win_unzip:
+    src: C:\installers\{{ installers_files[installers_role] | basename }}
+    dest: C:\installers\{{ installers_role }}
+    creates: C:\installers\{{ installers_role }}
+
+- name: Find Setup.exe
+  ansible.windows.win_find:
+    paths: C:\installers\{{ installers_role }}
+    patterns: Setup.exe
+    recurse: true
+  register: commvault_setup
+  failed_when: commvault_setup.matched < 1
+
+- name: Install it
+  ansible.windows.win_command: Setup.exe /silent /play install.xml
+  args:
+    chdir: "{{ commvault_setup.files[0].path | win_dirname }}"
+    creates: C:\Program Files\Commvault
+  async: 10800
+  poll: 30
+  register: commvault_install
+  failed_when: commvault_install.rc | default(0) not in [0, 3010]
+  notify: Restart
+
+- name: Restart now if needed
+  ansible.builtin.meta: flush_handlers
+
+- name: Its services run
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      $Ansible.Result = @(Get-Service 'GxCVD*' | Where-Object Status -EQ 'Running').Count
+  register: commvault_services
+  until: commvault_services.result > 0
+  retries: 30
+  delay: 20

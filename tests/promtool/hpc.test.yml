@@ -1,0 +1,44 @@
+# promtool test rules: the rules fire on bad input and stay silent on good input.
+rule_files:
+  - ../../ansible/files/prometheus-rules/common/hpc.yml
+  - ../../ansible/files/prometheus-rules/physical/hardware.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'slurm_node_count_per_state{state="idle"}'
+        values: "5+0x10"
+      - series: 'slurm_node_count_per_state{state="drain"}'
+        values: "0 0 0 1+0x10"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SlurmNodeDownOrDrained
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: SlurmNodeDownOrDrained
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "1 Slurm node(s) down, drained or failing"
+              description: "sinfo -R gives the reason; scontrol update nodename=<n> state=resume once fixed."
+  - interval: 1m
+    input_series:
+      - series: 'idrac_system_health{instance="c1"}'
+        values: "0+0x10"
+      - series: 'idrac_system_health{instance="c2"}'
+        values: "2+0x10"
+      - series: 'powerscale_up'
+        values: "1+0x10"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: IdracSystemCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: c2
+            exp_annotations:
+              summary: "iDRAC reports a critical state on c2"
+      - eval_time: 10m
+        alertname: PowerScaleUnreachable
+        exp_alerts: []

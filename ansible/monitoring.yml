@@ -1,0 +1,105 @@
+---
+# Observability variables (spec section 12), read by the two monitoring plays of hpc.yml through vars_files.
+# Prometheus and Grafana listen on 127.0.0.1 of the login; each node exporter listens on the node's private address.
+# Nothing here is published: the reverse proxy (plan Task 9, step 3b) is the only thing that will be.
+monitoring_node_exporter_port: 9100
+
+# The generated password lives in a git-ignored file next to the playbooks (AWS has no vault); on the physical
+# platform vault_grafana_admin_password is required by preflight.
+monitoring_grafana_admin_password: >-
+  {{ vault_grafana_admin_password
+  if vault_grafana_admin_password is defined
+  else lookup('ansible.builtin.password', playbook_dir ~ '/.ansible/grafana_admin_password length=24 chars=ascii_letters,digits') }}
+
+# Versions are pinned: the roles also accept "latest", which would change the cluster at every run.
+node_exporter_version: "1.12.1"
+node_exporter_web_listen_address: "{{ private_ip }}:{{ monitoring_node_exporter_port }}"
+
+prometheus_version: "3.14.0"
+prometheus_web_listen_address: "127.0.0.1:9090"
+prometheus_storage_retention: 30d
+# The role's default list scrapes <fqdn>:9090, which would be down with the 127.0.0.1 listener above: replaced entirely.
+# Targets are host names, resolved by the /etc/hosts that the base role writes on the login.
+monitoring_scrape_common:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+  - job_name: slurm
+    static_configs:
+      - targets: ["127.0.0.1:9092"]
+  - job_name: node
+    static_configs:
+      - targets: "{{ groups['login'] | map('regex_replace', '$', ':' ~ monitoring_node_exporter_port) | list }}"
+        labels:
+          role: login
+      - targets: "{{ groups['compute'] | map('regex_replace', '$', ':' ~ monitoring_node_exporter_port) | list }}"
+        labels:
+          role: compute
+# Physical only. The iDRAC exporter is scraped once per BMC (/metrics?target=<idrac_ip>): the targets are the BMC
+# addresses, rewritten to the local exporter, and BMC calls are slow, hence the long scrape timeout.
+monitoring_scrape_physical:
+  - job_name: idrac
+    scrape_interval: 60s
+    scrape_timeout: 55s
+    metrics_path: /metrics
+    static_configs:
+      - targets: "{{ groups['compute'] | map('extract', hostvars, 'idrac_ip') | list }}"
+        labels:
+          role: compute
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: system
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: "127.0.0.1:9348"
+  - job_name: powerscale
+    static_configs:
+      - targets: ["127.0.0.1:9444"]
+prometheus_scrape_configs: "{{ monitoring_scrape_common + (monitoring_scrape_physical if platform == 'physical' else []) }}"
+
+# The role's own rules (target down, disk full) stay; ours are plain rule files, checked by promtool when installed, one
+# folder for both platforms and one for the platform.
+prometheus_alert_rules_files:
+  - "{{ playbook_dir }}/files/prometheus-rules/common/*.yml"
+  - "{{ playbook_dir }}/files/prometheus-rules/{{ platform }}/*.yml"
+
+grafana_version: "13.2.4"
+grafana_ini:
+  server:
+    http_addr: 127.0.0.1
+    # The public HTTPS address behind Traefik; without a public name Grafana is reached on loopback only.
+    domain: "{{ traefik_domain | default('localhost') }}"
+    root_url: "{{ ('https://' ~ traefik_domain) if (traefik_domain | default('') | length > 0) else 'http://127.0.0.1:3000' }}"
+  security:
+    admin_user: admin
+    admin_password: "{{ monitoring_grafana_admin_password }}"
+grafana_datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:9090
+    isDefault: true
+# Community dashboards, by grafana.com id and revision: the controller downloads them and the role replaces their
+# ${DS_PROMETHEUS} input with the datasource name. 1860 is Node Exporter Full (revision 45, 2026-04-11); 19835 is
+# Slurm DashboardV2 (revision 4, 2024-07-09), written for the rivosinc exporter.
+grafana_dashboards:
+  - dashboard_id: 1860
+    revision_id: 45
+    datasource: Prometheus
+  - dashboard_id: 19835
+    revision_id: 4
+    datasource: Prometheus
+# Our own dashboards (the cluster one, and the iDRAC and PowerScale ones of the owner's exporters) are copied into the
+# repository, one folder per platform, with their source commit noted in PROVENANCE.md (spec section 12). They take their
+# datasource from a ${datasource} variable. grafana_dashboards_dir is deliberately left at the role's default (a folder that
+# does not exist): the role's loop over sub-folders yields a string, which ansible-core 2.19+ refuses ("The `loop` value
+# must resolve to a 'list', not 'str'"). dashboards.yml copies this folder instead.
+monitoring_dashboards_dir: "{{ playbook_dir }}/files/dashboards/{{ platform }}"
+monitoring_dashboards_dest: /var/lib/grafana/dashboards
+monitoring_dashboards_owner: root
+monitoring_dashboards_group: grafana
+# One Grafana folder per sub-folder (iDRAC, PowerScale, Cluster).
+grafana_provisioning_dashboards_from_file_structure: true

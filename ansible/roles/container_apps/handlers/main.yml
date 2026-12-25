@@ -1,0 +1,8 @@
+- name: Restart the applications
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}"
+    state: restarted
+    daemon_reload: true
+  loop: "{{ container_apps_list }}"
+  loop_control:
+    label: "{{ item.name }}"

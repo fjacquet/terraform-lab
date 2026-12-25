@@ -1,0 +1,40 @@
+# {{ ansible_managed }}
+{% set node = hostvars[groups['compute'] | first] %}
+ClusterName=hpclab
+SlurmctldHost=login
+AuthType=auth/munge
+SlurmUser=slurm
+SlurmctldParameters=enable_configless
+ReturnToService=2
+SelectType=select/cons_tres
+MpiDefault=pmix
+StateSaveLocation=/var/lib/slurm/slurmctld
+SlurmdSpoolDir=/var/lib/slurm/slurmd
+SlurmctldLogFile=/var/log/slurm/slurmctld.log
+SlurmdLogFile=/var/log/slurm/slurmd.log
+AccountingStorageType=accounting_storage/none
+JobCompType=jobcomp/filetxt
+JobCompLoc=/var/log/slurm/jobcomp.log
+{% if platform == 'physical' %}
+# Physical: cgroup confinement (cgroup.conf is served by configless). CpuSpecList and MemSpecLimit have no effect
+# without task/cgroup and ConstrainCores=yes. task/cgroup comes first, as the Slurm docs recommend.
+SelectTypeParameters=CR_Core_Memory
+ProctrackType=proctrack/cgroup
+TaskPlugin=task/cgroup,task/affinity
+# Scripts installed on the compute nodes by the slurm_node role. A failing Prolog drains the node and requeues
+# the job; nohold_on_prolog_fail keeps the job from being held.
+Prolog={{ slurm_prolog_glob }}
+TaskProlog={{ slurm_task_prolog }}
+HealthCheckProgram={{ slurm_health_check_program }}
+HealthCheckInterval=300
+HealthCheckNodeState=ANY,CYCLE
+SchedulerParameters=nohold_on_prolog_fail
+NodeName=c[1-{{ groups['compute'] | length }}] Sockets={{ node.slurm_sockets }} CoresPerSocket={{ node.slurm_cores_per_socket }} ThreadsPerCore={{ node.slurm_threads_per_core }} RealMemory={{ node.slurm_real_memory }} CpuSpecList={{ node.slurm_cpu_spec_list }} State=UNKNOWN
+{% else %}
+SelectTypeParameters=CR_CPU
+ProctrackType=proctrack/linuxproc
+TaskPlugin=task/none
+NodeName=c[1-{{ groups['compute'] | length }}] CPUs={{ node.slurm_cpus }} ThreadsPerCore={{ node.slurm_threads_per_core }} RealMemory={{ node.slurm_real_memory }} State=UNKNOWN
+{% endif %}
+PartitionName=debug Nodes=ALL Default=YES MaxTime=INFINITE State=UP
+PartitionName=batch Nodes=ALL MaxTime=INFINITE State=UP

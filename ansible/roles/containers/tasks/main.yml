@@ -1,0 +1,23 @@
+# Rootless Podman (universe); Nextflow runs tasks with `podman run` on the compute nodes. uidmap provides newuidmap/newgidmap
+- name: Install Podman
+  ansible.builtin.apt:
+    name:
+      - podman
+      - uidmap
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Rootless Podman maps container UIDs through these ranges; useradd normally creates them, fail early if not
+- name: Check the user has subuid and subgid ranges
+  ansible.builtin.command: grep -q "^{{ ansible_user }}:" {{ item }}
+  loop:
+    - /etc/subuid
+    - /etc/subgid
+  changed_when: false
+
+# slurmd starts jobs without a login session: linger keeps /run/user/<uid> (XDG_RUNTIME_DIR) alive for the user
+- name: Enable lingering for the user
+  ansible.builtin.command: loginctl enable-linger {{ ansible_user }}
+  args:
+    creates: "/var/lib/systemd/linger/{{ ansible_user }}"

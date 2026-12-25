@@ -1,0 +1,35 @@
+# One network card behind the address translation of AWS: the documented "single adapter behind NAT" layout.
+- name: DirectAccess
+  hosts: da
+  gather_facts: false
+  become: true
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [DirectAccess-VPN, GPMC, RSAT-AD-PowerShell]
+  tasks:
+    - name: Configure it
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Domain, [string]$Address)
+          $Ansible.Changed = (Get-RemoteAccess).DAStatus -ne 'Installed'
+          if ($Ansible.Changed) {
+            $card = (Get-NetAdapter -Physical | Where-Object Status -EQ 'Up' | Select-Object -First 1).Name
+            Install-RemoteAccess -DAInstallType FullInstall -ConnectToAddress $Address -DeployNat `
+              -InternalInterface $card -InternetInterface $card `
+              -ClientGpoName "$Domain\DirectAccess Clients" -ServerGpoName "$Domain\DirectAccess Server" -Force
+          }
+        parameters:
+          Domain: "{{ dns_suffix }}"
+          Address: "{{ ansible_host }}"
+
+    - name: It is installed
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $Ansible.Result = [string](Get-RemoteAccess).DAStatus
+      register: da_status
+      until: da_status.result == 'Installed'
+      retries: 12
+      delay: 10

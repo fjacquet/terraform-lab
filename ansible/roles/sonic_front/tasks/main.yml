@@ -1,0 +1,85 @@
+---
+# Front switches (RoCE), one MCLAG pair, played one switch at a time (serial: 1 in hpc.yml).
+# Implemented with the resource modules documented for dellemc.enterprise_sonic 4.1.0. NOT implemented here, and
+# therefore NOT in the switch: DSCP-to-traffic-class maps, WRED/ECN and scheduler (sonic_qos_maps, sonic_qos_wred,
+# sonic_qos_scheduler, sonic_qos_buffer). Their values come from no vendor source yet: write them on a lab switch.
+- name: Snapshot before the change
+  ansible.builtin.include_role:
+    name: sonic_common
+    tasks_from: snapshot
+  when: sonic_front_apply | bool
+
+- name: Front VLAN of this rail
+  dellemc.enterprise_sonic.sonic_vlans:
+    config:
+      - vlan_id: "{{ sonic_front_vlan_ids[sonic_front_rail] | int }}"
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
+  register: sonic_front_vlans
+
+- name: Host and storage ports (description, MTU, enabled)
+  dellemc.enterprise_sonic.sonic_interfaces:
+    config: "{{ sonic_front_ports[inventory_hostname] | map('ansible.builtin.combine', {'mtu': sonic_front_mtu, 'enabled': true}) | list }}"
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
+  register: sonic_front_ifaces
+
+- name: Peer-link members (MTU, enabled)
+  dellemc.enterprise_sonic.sonic_interfaces:
+    config: >-
+      {{ sonic_front_peer_link_members | map('community.general.dict_kv', 'name')
+      | map('ansible.builtin.combine', {'mtu': sonic_front_mtu, 'enabled': true}) | list }}
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
+  register: sonic_front_peer_ifaces
+
+- name: Peer-link LAG
+  dellemc.enterprise_sonic.sonic_lag_interfaces:
+    config:
+      - name: "{{ sonic_front_peer_link }}"
+        members:
+          interfaces: "{{ sonic_front_peer_link_members | map('community.general.dict_kv', 'member') | list }}"
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
+  register: sonic_front_lag
+
+- name: Access ports on the rail VLAN, and the VLAN allowed on the peer-link
+  dellemc.enterprise_sonic.sonic_l2_interfaces:
+    config: >-
+      {{ (sonic_front_ports[inventory_hostname] | map(attribute='name') | map('community.general.dict_kv', 'name')
+      | map('ansible.builtin.combine', {'access': {'vlan': sonic_front_vlan_ids[sonic_front_rail] | int}}) | list)
+      + [{'name': sonic_front_peer_link,
+          'trunk': {'allowed_vlans': [{'vlan': sonic_front_vlan_ids[sonic_front_rail] | string}]}}] }}
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
+  register: sonic_front_l2
+
+# system_mac is mandatory since SONiC 4.6.0, identical on both switches and different from the hardware MAC.
+# The keepalive uses the management addresses: it is not confirmed that this is supported, and an OOB failure
+# then cuts the keepalive (audit). To validate on a lab switch; a dedicated L3 link is the alternative.
+- name: MCLAG domain
+  dellemc.enterprise_sonic.sonic_mclag:
+    config:
+      domain_id: "{{ sonic_front_mclag_domain_id | int }}"
+      source_address: "{{ sonic_front_mclag_source_ip }}"
+      peer_address: "{{ sonic_front_mclag_peer_ip }}"
+      peer_link: "{{ sonic_front_peer_link }}"
+      system_mac: "{{ sonic_front_mclag_system_mac }}"
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
+  register: sonic_front_mclag
+
+- name: RoCE with PFC on the NFS and MPI priorities
+  dellemc.enterprise_sonic.sonic_roce:
+    config:
+      roce_enable: true
+      pfc_priorities: "{{ sonic_front_pfc_priorities }}"
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
+  register: sonic_front_roce
+
+- name: Commands sent, or that would be sent when sonic_front_apply is false
+  ansible.builtin.debug:
+    msg: >-
+      {{ [sonic_front_vlans, sonic_front_ifaces, sonic_front_peer_ifaces, sonic_front_lag, sonic_front_l2,
+      sonic_front_mclag, sonic_front_roce] | map(attribute='commands', default=[]) | flatten }}

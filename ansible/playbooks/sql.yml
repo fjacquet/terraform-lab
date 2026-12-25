@@ -1,0 +1,65 @@
+# SQL Server is part of the image. Its only administrator is the local Administrator account.
+- name: SQL Server
+  hosts: sql
+  gather_facts: false
+  become: true
+  vars:
+    ansible_become_user: "{{ inventory_hostname }}\\Administrator"
+  tasks:
+    - name: Password logins, TCP, administrators
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Password, [string]$Admins)
+          $sql = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server'
+          $server = "$sql\$((Get-ItemProperty "$sql\Instance Names\SQL").MSSQLSERVER)\MSSQLServer"
+          $tcp = "$server\SuperSocketNetLib\Tcp"
+          $Ansible.Changed = (Get-ItemProperty $server).LoginMode -ne 2 -or (Get-ItemProperty $tcp).Enabled -ne 1
+          if ($Ansible.Changed) {
+            Set-ItemProperty $server -Name LoginMode -Value 2
+            Set-ItemProperty $tcp -Name Enabled -Value 1
+            Restart-Service MSSQLSERVER -Force
+          }
+          $link = [System.Data.SqlClient.SqlConnection]::new('Server=localhost;Integrated Security=true;TrustServerCertificate=true')
+          $link.Open()
+          $command = $link.CreateCommand()
+          # Identifiers cannot be parameters: QUOTENAME protects them. The server was renamed after SQL was installed.
+          $command.CommandText = @'
+          DECLARE @run nvarchar(max) = N'ALTER LOGIN sa ENABLE; ALTER LOGIN sa WITH PASSWORD = ' + QUOTENAME(@password, '''') + N', CHECK_POLICY = OFF;'
+          IF SUSER_ID(@admins) IS NULL SET @run += N'CREATE LOGIN ' + QUOTENAME(@admins) + N' FROM WINDOWS;'
+          SET @run += N'ALTER SERVER ROLE sysadmin ADD MEMBER ' + QUOTENAME(@admins) + N';'
+          EXEC (@run)
+          IF @@SERVERNAME IS NULL OR @@SERVERNAME <> CAST(SERVERPROPERTY('ServerName') AS sysname)
+          BEGIN
+            DECLARE @new sysname = CAST(SERVERPROPERTY('ServerName') AS sysname)
+            IF @@SERVERNAME IS NOT NULL EXEC sp_dropserver @@SERVERNAME
+            IF NOT EXISTS (SELECT 1 FROM sys.servers WHERE name = @new) EXEC sp_addserver @new, 'local'
+          END
+          '@
+          [void]$command.Parameters.AddWithValue('@password', $Password)
+          [void]$command.Parameters.AddWithValue('@admins', $Admins)
+          [void]$command.ExecuteNonQuery()
+          $link.Close()
+        parameters:
+          Password: "{{ demo_password }}"
+          Admins: "{{ domain_netbios_name }}\\Domain Admins"
+      no_log: true
+
+    - name: Log in with the demo password
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Password)
+          $Ansible.Changed = $false
+          $login = [System.Data.SqlClient.SqlConnectionStringBuilder]::new('Server=tcp:localhost,1433;User ID=sa;TrustServerCertificate=true')
+          $login.Password = $Password
+          $link = [System.Data.SqlClient.SqlConnection]::new($login.ConnectionString)
+          $link.Open()
+          $Ansible.Result = $link.ServerVersion
+          $link.Close()
+        parameters:
+          Password: "{{ demo_password }}"
+      register: sql_version
+      until: sql_version is succeeded
+      retries: 12
+      delay: 10

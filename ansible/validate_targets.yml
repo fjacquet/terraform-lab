@@ -1,0 +1,39 @@
+---
+# Every Prometheus target is up, and none is missing. Prometheus listens on the login's loopback, so the query runs there.
+# The scrape interval is 15 s (60 s for the iDRAC job): the retries cover at least two of the longest, a target that
+# just started is not yet at 1.
+- name: Prometheus targets are all up
+  hosts: login
+  gather_facts: false
+  vars:
+    validate_targets_retries: 12
+    validate_targets_delay: 15
+    validate_targets_url: http://127.0.0.1:9090/api/v1/query?query=up
+    # prometheus + slurm + node (login and compute) on both platforms; physical adds one iDRAC per compute and PowerScale.
+    validate_targets_expected: >-
+      {{ 2 + groups['login'] | length + groups['compute'] | length
+         + ((groups['compute'] | length + 1) if platform == 'physical' else 0) }}
+  tasks:
+    - name: Read the up metric
+      ansible.builtin.uri:
+        url: "{{ validate_targets_url }}"
+        return_content: true
+      register: validate_up
+      changed_when: false
+      check_mode: false
+      retries: "{{ validate_targets_retries }}"
+      delay: "{{ validate_targets_delay }}"
+      until:
+        - validate_up.json.data.result | length == validate_targets_expected | int
+        - validate_up.json.data.result | selectattr('value.1', 'ne', '1') | list | length == 0
+      failed_when: false
+
+    - name: No target is down or missing
+      ansible.builtin.assert:
+        that:
+          - validate_up.json.data.result | length == validate_targets_expected | int
+          - validate_up.json.data.result | selectattr('value.1', 'ne', '1') | list | length == 0
+        fail_msg: >-
+          expected {{ validate_targets_expected | int }} targets up, got {{ validate_up.json.data.result | length }};
+          down: {{ validate_up.json.data.result | selectattr('value.1', 'ne', '1') | map(attribute='metric.instance') | list }}
+        success_msg: "{{ validate_targets_expected | int }} Prometheus targets up"

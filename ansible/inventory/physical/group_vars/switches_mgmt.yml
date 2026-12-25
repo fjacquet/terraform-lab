@@ -1,0 +1,13 @@
+---
+# S3248 : réseau OOB (iDRAC) et de boot, 1G. EXEMPLES à adapter au câblage réel.
+sonic_mgmt_apply: false
+sonic_mgmt_vlan_id: 100
+sonic_mgmt_vlan_description: OOB and PXE
+# Ports en access sur le VLAN d'administration (champs name et description des modules sonic_*) :
+# iDRAC, carte PXE de chaque nœud, management des switches.
+sonic_mgmt_access_ports:
+  - { name: "Eth1/1", description: "login mgmt" }
+  - { name: "Eth1/2", description: "c1 idrac" }
+  - { name: "Eth1/3", description: "c1 mgmt" }
+  - { name: "Eth1/4", description: "fe-sw-a Management 0" }
+  - { name: "Eth1/5", description: "fe-sw-b Management 0" }

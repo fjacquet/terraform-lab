@@ -1,0 +1,9 @@
+munge_uid: 1100
+slurm_uid: 1101
+# slurm_cpus, slurm_threads_per_core and slurm_real_memory come from inventory/aws/group_vars/all.yml (shape of the compute type)
+# Nextflow release pinned by the sha256 of its -dist asset (GitHub release v26.10.3)
+nextflow_version: "26.10.3"
+nextflow_sha256: "e0d46f3274882e73abfb0672cf84b04c6f408b1882d11b51e50dcd533b707da6"
+# Tailscale auth key, same on every platform: it comes from the vault (vault_tailscale_authkey). Empty or absent: no
+# Tailscale. Never put the value in a tracked file.
+tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"

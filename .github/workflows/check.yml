@@ -1,0 +1,26 @@
+# Offline checks only: no AWS credentials, nothing is ever deployed from here.
+name: Check
+"on":
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "0 6 1 * *" # monthly: notices versions that come close to their end of support
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks reads the history
+          persist-credentials: false
+      # Installs the versions pinned in mise.toml.
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - run: uv sync --locked
+      - run: scripts/check.sh

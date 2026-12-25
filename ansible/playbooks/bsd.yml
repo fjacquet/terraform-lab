@@ -1,0 +1,14 @@
+- name: FreeBSD
+  hosts: bsd
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Install the basics
+      community.general.pkgng:
+        name: [bash, curl, htop]
+
+    - name: It runs the branch versions.yaml asks for
+      ansible.builtin.command: freebsd-version
+      register: bsd_version
+      changed_when: false
+      failed_when: not bsd_version.stdout.startswith('15.')

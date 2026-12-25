@@ -1,0 +1,11 @@
+win_server_admin: fjacquet
+win_server_format: fr-CH
+win_server_language: en-US
+win_server_location: 223 # Switzerland
+win_server_features: [RSAT, DSC-Service, GPMC, SNMP-Service, BitLocker]
+win_server_packages: [7zip.install, baretail, curl, git, notepadplusplus, rdmfree, sysinternals, vscode, windirstat]
+win_server_modules: [PSPKI, PSExcel, Logging]
+# One firewall is enough: AWS opens each port to the right sources. DirectAccess refuses to work without this one.
+win_server_firewall: "{{ 'da' in group_names }}"
+# ADMIN$ and C$: a cluster configures its nodes through them, and Commvault sends its agent that way.
+win_server_automatic_shares: "{{ 'sofs' in group_names or 'simpana' in groups }}"

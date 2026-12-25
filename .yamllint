@@ -1,28 +1,33 @@
 ---
-ignore: |
-  /.tox/
-  /.venv/
-  /.github/
-
+# Compatible avec ansible-lint (règle yaml) : comments.min-spaces-from-content 1,
+# braces 0..1, octal-values interdits ; la longueur de ligne suit ansible-lint.
 extends: default
 
+ignore: |
+  .venv/
+  .ansible/
+  tf/.terraform/
+  ansible/collections/
+  .serena/
+  stash/
+  backup/
+  terraform-backup-20250510/
+  OLD/
+  old/
+
 rules:
-  braces:
-    max-spaces-inside: 1
-    level: error
-  brackets:
-    max-spaces-inside: 1
-    level: error
-  truthy:
-    allowed-values: ["yes", "no", "true", "false", "True", "False"]
-    level: error
-  # Disabled rules
-  document-start: disable
-  indentation: disable
-  line-length: disable
-  colons: disable
-  empty-lines: disable
-  comments: disable
+  comments:
+    min-spaces-from-content: 1
   comments-indentation: disable
-  trailing-spaces: disable
-  new-line-at-end-of-file: disable
+  braces:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
+  line-length:
+    max: 160
+  document-start: disable
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false

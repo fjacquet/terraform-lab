@@ -1,0 +1,71 @@
+---
+# Valeurs propres à la plateforme physique (inventaire : jamais redéfinies dans ansible/group_vars/all.yml).
+platform: physical
+ansible_user: ubuntu
+# EXEMPLE : sous-réseau de management (login en .10, compute à partir de .11, comme en AWS).
+cluster_cidr: 10.20.0.0/24
+
+# Secrets : seuls les noms vivent ici ; les valeurs sont dans group_vars/all/vault.yml, chiffré avec ansible-vault.
+idrac_user: "{{ vault_idrac_user }}"
+idrac_password: "{{ vault_idrac_password }}"
+# Compte de lecture seule des iDRAC pour l'exporter (idrac_user sert à changer l'ordre de démarrage : pas le même compte).
+idrac_monitor_user: "{{ vault_idrac_monitor_user }}"
+idrac_monitor_password: "{{ vault_idrac_monitor_password }}"
+sonic_admin_password: "{{ vault_sonic_admin_password }}"
+onefs_api_password: "{{ vault_onefs_api_password }}"
+
+onefs_api_user: CHANGE_ME_UNPRIVILEGED_ISI_ACCOUNT # compte non root avec les droits de lecture de l'API
+
+# ---------- Réseau (EXEMPLES, à valider avec le guide Dell/NVIDIA) ----------
+hpc_mtu: 9000 # hôtes et F710
+sonic_mtu: 9216 # switches
+
+# Classes de trafic RoCE : valeurs non confirmées par une source fournisseur (audit), à valider au banc.
+dscp_nfs: 26
+dscp_mpi: 32
+dscp_cnp: 48
+prio_nfs: 3
+prio_mpi: 4
+prio_cnp: 6
+pfc_mask: "0,0,0,1,1,0,0,0" # PFC sur les priorités 3 et 4
+nfs_traffic_class: 106 # DSCP 26 << 2 + ECN 2
+mpi_ucx_traffic_class: 130 # DSCP 32 << 2 + ECN 2
+
+# ---------- NFS ----------
+nfs_export: /ifs/data # chemin d'export réel inconnu : exemple
+# Un seul /shared sur tous les nœuds : adresse du F710 (ou de la zone SmartConnect) sur le rail A, EXEMPLE.
+nfs_rdma_server: 10.10.1.101
+# PowerScale applique en général le root-squash : les écritures dans /shared se font avec l'utilisateur connecté.
+slurm_shared_become: false
+nextflow_shared_become: false
+
+# ---------- Accès à Grafana (observabilité, spec section 12) ----------
+# Nom public du login pour le certificat Let's Encrypt (défi DNS-01, non écrit : domaine et fournisseur DNS inconnus).
+# Vide : Traefik n'est pas installé et Grafana reste sur 127.0.0.1.
+traefik_domain: ""
+
+# ---------- Système hôte (Ubuntu 26.04 LTS) ----------
+hpc_allow_reboot: false # true = redémarrage automatique, un nœud à la fois
+doca_ppa: "ppa:canonical-nvidia/doca-stable"
+doca_package: doca-ofed-generic # doca-ofed-generic-hwe-26.04 pour un noyau HWE
+kernel_hold_packages:
+  - linux-image-generic
+  - linux-headers-generic
+  - linux-generic
+doca_cx7_fw_expected: "28.49.1014" # contrôle seulement, aucun flash
+doca_cx7_fw_enforce: false
+
+# ---------- Amorçage PXE (EXEMPLES) ----------
+cluster_gateway: 10.20.0.1
+cluster_nameservers: [10.20.0.1]
+pxe_interface: ens3 # NIC de management du login (ip link) : à relever
+# ISO live-server d'Ubuntu 26.04 : URL et somme SHA256 à relever sur le site d'Ubuntu (aucune valeur supposée ici).
+pxe_iso_url: CHANGE_ME
+pxe_iso_sha256: CHANGE_ME
+# Disque d'installation (BOSS) : à relever, voir la section storage des autoinstall d'Ubuntu.
+pxe_storage:
+  layout:
+    name: lvm
+    match:
+      size: smallest
+pxe_identity_password_hash: "{{ vault_pxe_identity_password_hash }}"

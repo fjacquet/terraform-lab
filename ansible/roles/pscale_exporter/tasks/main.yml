@@ -1,0 +1,62 @@
+---
+- name: Install the PowerScale exporter release
+  ansible.builtin.include_role:
+    name: exporter_binary
+  vars:
+    exporter_binary_name: pscale_exporter
+    exporter_binary_version: "{{ pscale_exporter_version }}"
+    exporter_binary_url: "https://github.com/fjacquet/pscale_exporter/releases/download/v{{ pscale_exporter_version }}"
+    exporter_binary_archive: "pscale_exporter_{{ pscale_exporter_version }}_linux_amd64.tar.gz"
+    exporter_binary_checksums: checksums.txt
+    exporter_binary_user: pscale
+    exporter_binary_restart_handler: Restart pscale exporter
+
+- name: PowerScale exporter directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: pscale
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/pscale_exporter, owner: root, mode: "0750" }
+    - { path: /var/log/pscale_exporter, owner: pscale, mode: "0750" }
+
+- name: PowerScale exporter configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/pscale_exporter/config.yaml
+    owner: root
+    group: pscale
+    mode: "0640"
+    backup: true
+  notify: Restart pscale exporter
+
+# The same non-root read account as onefs_check; it needs read access to ISI_PRIV_STATISTICS, ISI_PRIV_QUOTA and
+# ISI_PRIV_DEVICES for the collection (pscale_exporter README), on top of what onefs_check reads.
+- name: PowerScale exporter credentials
+  ansible.builtin.template:
+    src: pscale.env.j2
+    dest: /etc/pscale_exporter/pscale.env
+    owner: root
+    group: pscale
+    mode: "0640"
+  no_log: true
+  notify: Restart pscale exporter
+
+- name: PowerScale exporter systemd unit
+  ansible.builtin.template:
+    src: pscale_exporter.service.j2
+    dest: /etc/systemd/system/pscale_exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Restart pscale exporter
+
+- name: PowerScale exporter enabled and running
+  ansible.builtin.systemd:
+    name: pscale_exporter
+    enabled: true
+    state: started
+    daemon_reload: true

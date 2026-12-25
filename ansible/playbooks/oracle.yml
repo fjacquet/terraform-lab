@@ -1,0 +1,48 @@
+- name: Oracle Database, free edition
+  hosts: oracle
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../../versions.yaml
+  vars:
+    linux_data_disks_mounts: [/opt/oracle]
+    oracle_download: https://download.oracle.com/otn-pub/otn_software/db-free
+    oracle_yum: https://yum.oracle.com/repo/OracleLinux/OL10/appstream/x86_64/getPackage
+  roles:
+    - linux_data_disks
+  tasks:
+    # From Oracle over HTTPS: Red Hat does not know the key that signs these packages.
+    - name: Install it
+      ansible.builtin.dnf:
+        name:
+          - "{{ oracle_yum }}/oracle-ai-database-preinstall-26ai-1.0-1.el10.x86_64.rpm"
+          - "{{ oracle_download }}/oracle-ai-database-free-26ai-{{ products.oracle.version }}.el10.x86_64.rpm"
+        disable_gpg_check: true
+
+    - name: Name of its service
+      ansible.builtin.find:
+        paths: /etc/init.d
+        patterns: oracle-free-*
+      register: oracle_service
+      failed_when: oracle_service.matched != 1
+
+    - name: Create the database with the demo password
+      ansible.builtin.command:
+        cmd: "{{ oracle_service.files[0].path }} configure"
+        creates: /opt/oracle/oradata/FREE
+      environment:
+        DB_PASSWORD: "{{ demo_password }}"
+      no_log: true
+
+    - name: Start it with the server
+      ansible.builtin.service:
+        name: "{{ oracle_service.files[0].path | basename }}"
+        enabled: true
+        state: started
+
+    - name: It answers
+      ansible.builtin.wait_for:
+        port: 1521
+        timeout: 300
+      register: oracle_listener
+      failed_when: oracle_listener.state != 'started'

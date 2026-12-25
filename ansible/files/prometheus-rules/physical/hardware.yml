@@ -1,0 +1,42 @@
+# Hardware alert rules, physical cluster only (iDRAC and PowerScale exporters). Thresholds are hypotheses until measured.
+# idrac_*_health: 0 OK, 1 Warning, 2 Critical (the mapping of the iDRAC dashboards).
+groups:
+  - name: hpc-hardware
+    rules:
+      - alert: IdracSystemWarning
+        expr: idrac_system_health == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "iDRAC reports a warning on {{ $labels.instance }}"
+      - alert: IdracSystemCritical
+        expr: idrac_system_health >= 2
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "iDRAC reports a critical state on {{ $labels.instance }}"
+      - alert: ServerPoweredOff
+        expr: idrac_system_power_on == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} is powered off"
+      - alert: PowerScaleUnreachable
+        expr: powerscale_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The PowerScale exporter cannot reach the cluster API"
+      # powerscale_node_readonly and _smartfail are 0/1 gauges, _power_supply_failures a count (absent on virtual OneFS nodes):
+      # read in the pscale_exporter source and in the OneFS 9.15 swagger (ClusterNodeState, NodeStatusPowersupplies).
+      - alert: PowerScaleNodeDegraded
+        expr: powerscale_node_readonly == 1 or powerscale_node_smartfail == 1 or powerscale_node_power_supply_failures > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A PowerScale node is read-only, smartfailing or has a failed power supply"

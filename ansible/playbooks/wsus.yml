@@ -1,0 +1,75 @@
+- name: Windows updates
+  hosts: wsus
+  gather_facts: false
+  vars:
+    wsus_products: [Microsoft Server Operating System-24H2, Microsoft SQL Server 2025]
+    wsus_groups: [Servers, Workstations]
+  roles:
+    - win_data_disks
+    - role: win_features
+      vars:
+        win_features_wanted: [UpdateServices-Services, UpdateServices-WidDB]
+  tasks:
+    - name: Create the database and the content folder
+      ansible.windows.win_command: WsusUtil.exe postinstall CONTENT_DIR=D:\WSUS
+      args:
+        chdir: C:\Program Files\Update Services\Tools
+        creates: D:\WSUS\WsusContent
+
+    - name: English only, download when approved, groups
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string[]]$Groups)
+          $server = Get-WsusServer
+          $settings = $server.GetConfiguration()
+          $Ansible.Changed = $settings.AllUpdateLanguagesEnabled
+          if ($Ansible.Changed) {
+            Set-WsusServerSynchronization -SyncFromMU | Out-Null
+            $settings = $server.GetConfiguration()
+            $settings.AllUpdateLanguagesEnabled = $false
+            $settings.SetEnabledUpdateLanguages('en')
+            $settings.DownloadUpdateBinariesAsNeeded = $true
+            $settings.TargetingMode = 'Server'
+            $settings.OobeInitialized = $true
+            $settings.Save()
+          }
+          foreach ($name in $Groups | Where-Object { $_ -notin $server.GetComputerTargetGroups().Name }) {
+            [void]$server.CreateComputerTargetGroup($name)
+            $Ansible.Changed = $true
+          }
+        parameters:
+          Groups: "{{ wsus_groups }}"
+
+    # Products are only known after a first exchange with Microsoft. The updates themselves take hours: that part goes
+    # on after the build.
+    - name: Fetch the list of products, choose ours, start the synchronisation
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string[]]$Products)
+          $subscription = (Get-WsusServer).GetSubscription()
+          $chosen = $subscription.GetUpdateCategories().Title
+          $Ansible.Changed = [bool]($Products | Where-Object { $_ -notin $chosen })
+          if ($Ansible.Changed) {
+            $subscription.StartSynchronizationForCategoryOnly()
+            do { Start-Sleep -Seconds 15 } while ($subscription.GetSynchronizationStatus() -ne 'NotProcessing')
+            $known = Get-WsusProduct
+            $ours = $known | Where-Object { $_.Product.Title -in $Products }
+            if (-not $ours) { throw "Unknown to Microsoft Update: $($Products -join ', ')" }
+            $known | Set-WsusProduct -Disable
+            $ours | Set-WsusProduct
+            $subscription.StartSynchronization()
+          }
+        parameters:
+          Products: "{{ wsus_products }}"
+      async: 5400
+      poll: 30
+
+    - name: It answers
+      ansible.windows.win_uri:
+        url: http://localhost:8530/selfupdate/wuident.cab
+      register: wsus_answer
+      until: wsus_answer is succeeded
+      retries: 12
+      delay: 10

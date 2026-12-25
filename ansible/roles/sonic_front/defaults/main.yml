@@ -1,0 +1,10 @@
+---
+# false = every task runs in check mode: the switch is read, the commands to send are shown, nothing is pushed.
+sonic_front_apply: false
+# 9216 is the S5232F maximum announced in the example inventory: to confirm on the switch (show interface).
+sonic_front_mtu: 9216
+sonic_front_peer_link: PortChannel1
+# Priorities made lossless by PFC: NFS and MPI (spec, to validate on a lab switch). Taken from prio_nfs and prio_mpi.
+sonic_front_pfc_priorities: "{{ [prio_nfs, prio_mpi] | sort | join(',') }}"
+# sonic_front_mclag_domain_id, sonic_front_mclag_system_mac, sonic_front_peer_link_members and
+# sonic_front_ports have no meaningful default: they come from the inventory.

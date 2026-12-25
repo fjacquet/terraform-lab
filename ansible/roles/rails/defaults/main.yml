@@ -1,0 +1,14 @@
+---
+# false = write and check the netplan file only. `netplan apply` can flap the links and cut SSH when a rail
+# is also the management interface (the example login has one NIC): enable per group once the management
+# NIC is known to be separate.
+rails_netplan_apply: false
+# true = run the NIC tuning now (ethtool -G/-L reconfigure rings and channels: link flap under NFS load);
+# false = at next boot.
+rails_tune_now: false
+rails_check_numa: true # fail when a card is not on the expected socket
+rails_ring_size: 8192 # bounded by the card maximum read with ethtool -g
+rails_sysctl:
+  arp_ignore: 1
+  arp_announce: 2
+  rp_filter: 2

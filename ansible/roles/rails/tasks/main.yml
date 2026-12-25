@@ -1,0 +1,96 @@
+---
+- name: Does the NUMA node file of each card exist
+  ansible.builtin.stat:
+    path: "/sys/class/net/{{ item.iface }}/device/numa_node"
+  loop: "{{ nics }}"
+  loop_control:
+    label: "{{ item.iface }}"
+  register: rails_numa_stat
+  when: rails_check_numa | bool
+
+- name: Fail on a missing card
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: "{{ item.item.iface }}: no such card (ip link) or no NUMA information"
+    quiet: true
+  loop: "{{ rails_numa_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.iface }}"
+  when: rails_check_numa | bool
+
+- name: Read the NUMA node of each card
+  ansible.builtin.slurp:
+    src: "/sys/class/net/{{ item.iface }}/device/numa_node"
+  loop: "{{ nics }}"
+  loop_control:
+    label: "{{ item.iface }}"
+  register: rails_nic_numa
+  when: rails_check_numa | bool
+
+- name: Each card is on the expected socket
+  ansible.builtin.assert:
+    that: (item.content | b64decode | trim | int) == (item.item.numa | int)
+    fail_msg: >-
+      {{ item.item.iface }} is on NUMA {{ item.content | b64decode | trim }}, expected {{ item.item.numa }}
+      (a BIOS may report -1): check PCIe slots, interface names and core ranges.
+    quiet: true
+  loop: "{{ rails_nic_numa.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.iface }}"
+  when: rails_check_numa | bool
+
+- name: Netplan for the high-speed interfaces (MTU and addresses)
+  ansible.builtin.template:
+    src: netplan-hpc.yaml.j2
+    dest: /etc/netplan/60-hpc-rails.yaml
+    owner: root
+    group: root
+    mode: "0600"
+    backup: true
+  notify: Apply netplan
+
+- name: Netplan syntax check (nothing is applied)
+  ansible.builtin.command: netplan generate
+  changed_when: false
+
+- name: ARP and rp_filter sysctl (each IP stays on its card), global and per interface
+  ansible.posix.sysctl:
+    name: "net.ipv4.conf.{{ item.0 }}.{{ item.1.key }}"
+    value: "{{ item.1.value }}"
+    sysctl_file: /etc/sysctl.d/91-hpc-rails.conf
+    sysctl_set: true
+    state: present
+    reload: false
+  loop: "{{ (['all', 'default'] + nics | map(attribute='iface') | list) | product(rails_sysctl | dict2items) | list }}"
+  loop_control:
+    label: "{{ item.0 }}.{{ item.1.key }}"
+  when: nics | length > 1
+  notify: Reload sysctl rails
+
+- name: NIC tuning script (rings, channels, IRQ, RoCE QoS)
+  ansible.builtin.template:
+    src: hpc-nic-tune.sh.j2
+    dest: /usr/local/sbin/hpc-nic-tune.sh
+    owner: root
+    group: root
+    mode: "0755"
+    backup: true
+  notify: Run the NIC tuning
+
+- name: NIC tuning systemd unit (at boot, before the NFS mounts)
+  ansible.builtin.template:
+    src: hpc-nic-tune.service.j2
+    dest: /etc/systemd/system/hpc-nic-tune.service
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify:
+    - Reload systemd rails
+    - Run the NIC tuning
+
+- name: Enable the NIC tuning service
+  ansible.builtin.systemd:
+    name: hpc-nic-tune.service
+    enabled: true
+    daemon_reload: true

@@ -1,0 +1,7 @@
+---
+# false = every task runs in check mode: the switch is read, the commands to send are shown, nothing is pushed.
+sonic_back_apply: false
+# sonic_back_vlan_id: 100
+# sonic_back_ports: {}   # inventory_hostname -> list of { name, description }
+# 9216 is the S5232F maximum announced in the example inventory: to confirm on the switch (show interface).
+sonic_back_mtu: 9216

@@ -1,0 +1,28 @@
+- name: Install NFS server
+  ansible.builtin.apt:
+    name: nfs-kernel-server
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Sticky world-writable like /tmp: every user can create files here, nobody can delete another's.
+- name: Create the shared directory
+  ansible.builtin.file:
+    path: /shared
+    state: directory
+    owner: root
+    group: root
+    mode: "1777"
+
+- name: Export /shared to the cluster subnet
+  ansible.builtin.template:
+    src: exports.j2
+    dest: /etc/exports
+    mode: "0644"
+  notify: Re-export NFS
+
+- name: Start and enable NFS server
+  ansible.builtin.service:
+    name: nfs-kernel-server
+    state: started
+    enabled: true

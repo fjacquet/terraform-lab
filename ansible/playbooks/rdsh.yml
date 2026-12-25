@@ -1,0 +1,24 @@
+# Without a licence server, Windows allows 120 days: longer than a demo.
+- name: Remote desktop server
+  hosts: rdsh
+  gather_facts: false
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [RDS-RD-Server]
+  tasks:
+    - name: Everybody in the domain can open a session
+      ansible.windows.win_group_membership:
+        name: Remote Desktop Users
+        members: ["{{ domain_netbios_name }}\\Domain Users"]
+        state: present
+      become: true
+
+    - name: It accepts many sessions
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $settings = Get-CimInstance -Namespace root/cimv2/TerminalServices -ClassName Win32_TerminalServiceSetting
+          $Ansible.Result = [int]$settings.TerminalServerMode
+      register: rdsh_mode
+      failed_when: rdsh_mode.result != 1

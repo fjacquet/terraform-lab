@@ -1,0 +1,13 @@
+- name: Folder of the configuration
+  ansible.builtin.file:
+    path: /etc/guacamole
+    state: directory
+    mode: "0755"
+
+# 1001 is the user of the official image. Guacamole reads this file again when it changes.
+- name: List every server of the demo
+  ansible.builtin.template:
+    src: user-mapping.xml.j2
+    dest: /etc/guacamole/user-mapping.xml
+    owner: "1001"
+    mode: "0400"

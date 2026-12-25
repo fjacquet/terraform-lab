@@ -1,0 +1,28 @@
+{{ ansible_managed | comment }}
+# The only DHCP server of the management network (no proxy mode). Static leases only: nothing else gets an address.
+interface={{ pxe_interface }}
+bind-interfaces
+dhcp-range={{ hostvars[groups['login'] | first]['cluster_cidr'] | ansible.utils.ipaddr('network') }},static,{{ hostvars[groups['login'] | first]['cluster_cidr'] | ansible.utils.ipaddr('netmask') }},12h
+dhcp-option=option:router,{{ cluster_gateway }}
+dhcp-option=option:dns-server,{{ cluster_nameservers | join(',') }}
+log-dhcp
+
+enable-tftp
+tftp-root={{ pxe_tftp_root }}
+
+# UEFI x86-64 clients (architecture 7 = EFI BC, 9 = EFI x86-64).
+dhcp-match=set:efi64,option:client-arch,7
+dhcp-match=set:efi64,option:client-arch,9
+
+{% for host in groups['compute'] %}
+{% if hostvars[host].install | default(false) | bool %}
+# {{ host }}: gets the installer
+dhcp-host={{ hostvars[host].mgmt_mac }},set:install,{{ hostvars[host].private_ip }},{{ host }}
+{% else %}
+# {{ host }}: static lease, boots from its disk
+dhcp-host={{ hostvars[host].mgmt_mac }},{{ hostvars[host].private_ip }},{{ host }}
+{% endif %}
+{% endfor %}
+
+# Boot file only for the nodes to install: boot from the local disk by default.
+dhcp-boot=tag:install,tag:efi64,{{ pxe_grub_binary }}

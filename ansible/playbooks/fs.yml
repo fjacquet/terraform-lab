@@ -1,0 +1,40 @@
+- name: File server
+  hosts: fs
+  gather_facts: false
+  roles:
+    - win_data_disks
+    - role: win_features
+      vars:
+        win_features_wanted:
+          - File-Services
+          - FS-DFS-Namespace
+          - FS-DFS-Replication
+          - FS-Data-Deduplication
+          - FS-Resource-Manager
+          - FS-SyncShareService
+          - RSAT-AD-PowerShell
+  tasks:
+    - name: Folder to share
+      ansible.windows.win_file:
+        path: D:\samples
+        state: directory
+
+    # list false: people only see what they can open.
+    - name: Share it
+      ansible.windows.win_share:
+        name: samples
+        description: Sample file share
+        path: D:\samples
+        list: false
+        full: "{{ domain_netbios_name }}\\Domain Admins"
+        read: "{{ domain_netbios_name }}\\Domain Users"
+        caching_mode: None
+        encrypt: true
+
+    - name: The share is there
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $Ansible.Result = [bool](Get-SmbShare -Name samples -ErrorAction SilentlyContinue)
+      register: fs_share
+      failed_when: not fs_share.result

@@ -1,0 +1,13 @@
+# Runtime on every node; libopenmpi-dev (mpicc) is only needed on the login but harmless on compute
+- name: Install Open MPI
+  ansible.builtin.apt:
+    name:
+      - openmpi-bin
+      - libopenmpi-dev
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: EFA software
+  ansible.builtin.include_tasks: efa.yml
+  when: aws_efa | default(false) | bool

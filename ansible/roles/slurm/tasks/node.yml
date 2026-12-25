@@ -1,0 +1,42 @@
+# Before install: the package starts slurmd on first install, it must already be configless
+- name: Point slurmd at the controller (configless)
+  ansible.builtin.copy:
+    content: |
+      SLURMD_OPTIONS="--conf-server login:6817"
+    dest: /etc/default/slurmd
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart slurmd
+
+# slurm-client brings srun, which Open MPI's slurm launcher needs on the first allocated node
+- name: Install slurmd and slurm-client
+  ansible.builtin.apt:
+    name: [slurmd, slurm-client]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# A local slurm.conf would shadow configless mode
+- name: No local slurm.conf on compute
+  ansible.builtin.file:
+    path: /etc/slurm/slurm.conf
+    state: absent
+  notify: Restart slurmd
+
+- name: Slurm log and spool directories on compute
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /var/log/slurm
+    - /var/lib/slurm/slurmd
+
+- name: Start and enable slurmd
+  ansible.builtin.service:
+    name: slurmd
+    state: started
+    enabled: true

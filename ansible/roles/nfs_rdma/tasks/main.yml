@@ -1,0 +1,84 @@
+---
+- name: Install the NFS client
+  ansible.builtin.apt:
+    name: nfs-common
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Load the NFS RDMA client module at boot
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/hpc-nfs-rdma.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      rpcrdma
+
+- name: Slot table service (only when a value is chosen)
+  when: nfs_rdma_slot_table_entries is defined
+  block:
+    - name: Slot table systemd unit
+      ansible.builtin.template:
+        src: hpc-rdma-sysctl.service.j2
+        dest: /etc/systemd/system/hpc-rdma-sysctl.service
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Reload systemd nfs_rdma
+
+    - name: Enable the slot table service
+      ansible.builtin.systemd:
+        name: hpc-rdma-sysctl.service
+        enabled: true
+        daemon_reload: true
+
+- name: Is the share already mounted
+  ansible.builtin.command: mountpoint -q {{ nfs_rdma_mount_point }}
+  register: nfs_rdma_mounted
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Mount point
+  ansible.builtin.file:
+    path: "{{ nfs_rdma_mount_point }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: nfs_rdma_mounted.rc != 0
+
+# If the mount fails, jobs would write to the local disk under /shared without any error: an immutable mount point
+# makes that impossible. The mount goes over the attribute.
+- name: Immutable mount point while nothing is mounted
+  ansible.builtin.file:
+    path: "{{ nfs_rdma_mount_point }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+    attributes: "+i"
+  when: nfs_rdma_mounted.rc != 0
+
+- name: Mount PowerScale on /shared over RDMA
+  ansible.posix.mount:
+    src: "{{ nfs_rdma_server }}:{{ nfs_export }}"
+    path: "{{ nfs_rdma_mount_point }}"
+    fstype: nfs
+    opts: >-
+      vers=3,proto=rdma,port={{ nfs_rdma_port }},rsize={{ nfs_rdma_rsize }},wsize={{ nfs_rdma_wsize }},{{ nfs_rdma_extra_opts }}
+    state: mounted
+
+- name: The mount really uses RDMA
+  ansible.builtin.command: findmnt -no OPTIONS {{ nfs_rdma_mount_point }}
+  register: nfs_rdma_options
+  changed_when: false
+  check_mode: false
+
+- name: Assert proto=rdma
+  ansible.builtin.assert:
+    that: "'proto=rdma' in nfs_rdma_options.stdout"
+    fail_msg: "{{ nfs_rdma_mount_point }} is not mounted over RDMA: {{ nfs_rdma_options.stdout }}"
+    quiet: true

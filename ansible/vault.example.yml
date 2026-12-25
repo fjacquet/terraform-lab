@@ -1,0 +1,12 @@
+---
+# Modèle : copier en vault.yml, remplacer les valeurs, puis `ansible-vault encrypt vault.yml`.
+# vault.yml est lu après ce fichier et le remplace ; preflight refuse tant qu'une valeur vaut CHANGE_ME.
+vault_idrac_user: CHANGE_ME
+vault_idrac_password: CHANGE_ME
+vault_idrac_monitor_user: CHANGE_ME # compte iDRAC en lecture seule pour l'exporter
+vault_idrac_monitor_password: CHANGE_ME
+vault_sonic_admin_password: CHANGE_ME
+vault_onefs_api_password: CHANGE_ME
+vault_grafana_admin_password: CHANGE_ME # compte admin de Grafana
+vault_pxe_identity_password_hash: CHANGE_ME # hash crypt(3) du mot de passe de l'utilisateur ubuntu installé
+vault_tailscale_authkey: "" # optionnel : clé d'authentification Tailscale du login ; vide, pas de Tailscale (preflight ne l'exige pas)

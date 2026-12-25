@@ -1,0 +1,9 @@
+---
+# Back-end OneFS : Ethernet classique, un switch par rail (int-a / int-b), sans lien entre eux. EXEMPLES.
+sonic_back_apply: false
+sonic_back_vlan_id: 100
+sonic_back_ports:
+  be-sw-a:
+    - { name: "Eth1/1", description: "f710-1 int-a" }
+  be-sw-b:
+    - { name: "Eth1/1", description: "f710-1 int-b" }

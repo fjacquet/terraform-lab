@@ -1,0 +1,18 @@
+---
+# Our dashboards, copied with their folder structure into the folder that Grafana provisions (the role's own copy of a
+# local folder fails on ansible-core 2.19+, see monitoring.yml). Grafana re-reads the folder on its own, no restart.
+- name: Dashboards of this platform
+  hosts: login
+  become: true
+  gather_facts: false
+  vars_files:
+    - monitoring.yml
+  tasks:
+    - name: Copy the dashboards with their folders
+      ansible.builtin.copy:
+        src: "{{ monitoring_dashboards_dir }}/"
+        dest: "{{ monitoring_dashboards_dest }}/"
+        owner: "{{ monitoring_dashboards_owner }}"
+        group: "{{ monitoring_dashboards_group }}"
+        mode: "0644"
+        directory_mode: "0755"

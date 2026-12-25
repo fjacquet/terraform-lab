@@ -1,0 +1,7 @@
+---
+# The compute nodes flagged install: true (the only ones that get the installer).
+__pxe_install_nodes: >-
+  {{ groups['compute'] | map('extract', hostvars) | selectattr('install', 'defined') | selectattr('install')
+  | map(attribute='inventory_hostname') | list }}
+__pxe_server_ip: "{{ hostvars[groups['login'] | first]['private_ip'] }}"
+__pxe_prefix: "{{ hostvars[groups['login'] | first]['cluster_cidr'] | ansible.utils.ipaddr('prefix') }}"

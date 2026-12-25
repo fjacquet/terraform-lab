@@ -1,0 +1,15 @@
+ansible_connection: psrp
+ansible_port: 5986
+ansible_psrp_auth: negotiate
+# Self-signed certificate made by the boot script.
+ansible_psrp_cert_validation: ignore
+ansible_password: "{{ demo_password }}"
+# Opened by the demo command through the bastion.
+ansible_psrp_proxy: "{{ 'socks5h://localhost:1234' if ansible_host == private_ip else '' }}"
+domain_netbios_name: "{{ dns_suffix | split('.') | first | replace('-', '') | upper }}"
+# The local administrator of the first domain controller becomes the administrator of the domain.
+domain_admin: "Administrator@{{ dns_suffix }}"
+# For tasks with `become: true`: they run as the administrator of the domain.
+ansible_become_method: ansible.builtin.runas
+ansible_become_user: "{{ domain_netbios_name }}\\Administrator"
+ansible_become_password: "{{ demo_password }}"

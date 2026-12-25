@@ -1,0 +1,8 @@
+{{ ansible_managed | comment }}
+# {{ pxe_node }}: unattended Ubuntu 26.04 install. The semicolon of ds=nocloud-net is escaped for GRUB.
+set default=0
+set timeout=3
+menuentry "Install Ubuntu 26.04 on {{ pxe_node }}" {
+  linux /casper/vmlinuz ip=dhcp url=http://{{ __pxe_server_ip }}/{{ pxe_iso_name }} autoinstall ds=nocloud-net\;s=http://{{ __pxe_server_ip }}/autoinstall/{{ pxe_node }}/ ---
+  initrd /casper/initrd
+}

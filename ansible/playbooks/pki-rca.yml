@@ -1,0 +1,57 @@
+# Root authority, outside the domain. It signs the issuing authority once, then could be switched off.
+- name: Root certificate authority
+  hosts: pki_rca
+  gather_facts: false
+  vars:
+    pki_root_name: "{{ domain_netbios_name }}-ROOT"
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [ADCS-Cert-Authority]
+  tasks:
+    - name: Policy of the authority
+      ansible.windows.win_copy:
+        dest: C:\Windows\CAPolicy.inf
+        content: |
+          [Version]
+          Signature="$Windows NT$"
+          [Certsrv_Server]
+          RenewalKeyLength=4096
+          RenewalValidityPeriod=Years
+          RenewalValidityPeriodUnits=20
+          CRLPeriod=Years
+          CRLPeriodUnits=20
+          CRLDeltaPeriodUnits=0
+          LoadDefaultTemplates=0
+
+    - name: Create the authority and publish its first revocation list
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Name, [string]$Url)
+          $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'
+          $Ansible.Changed = -not (Get-ItemProperty $key -Name Active -ErrorAction SilentlyContinue).Active
+          if ($Ansible.Changed) {
+            Install-AdcsCertificationAuthority -CAType StandaloneRootCA -CACommonName $Name -KeyLength 4096 `
+              -HashAlgorithmName SHA512 -CryptoProviderName 'RSA#Microsoft Software Key Storage Provider' `
+              -ValidityPeriod Years -ValidityPeriodUnits 20 -Force | Out-Null
+            Get-CACrlDistributionPoint | Remove-CACrlDistributionPoint -Force | Out-Null
+            Add-CACrlDistributionPoint -Uri 'C:\Windows\System32\CertSrv\CertEnroll\%3%8.crl' -PublishToServer -Force | Out-Null
+            Add-CACrlDistributionPoint -Uri "$Url/%3%8.crl" -AddToCertificateCdp -Force | Out-Null
+            Get-CAAuthorityInformationAccess | Remove-CAAuthorityInformationAccess -Force | Out-Null
+            Add-CAAuthorityInformationAccess -Uri "$Url/%3%4.crt" -AddToCertificateAia -Force | Out-Null
+            foreach ($setting in 'CRLPeriodUnits 20', 'CRLPeriod Years', 'CRLOverlapPeriodUnits 3', 'CRLOverlapPeriod Weeks',
+              'ValidityPeriodUnits 10', 'ValidityPeriod Years', 'AuditFilter 127') {
+              $key, $value = $setting -split ' '
+              certutil.exe -setreg "CA\$key" $value | Out-Null
+            }
+            Restart-Service certsvc
+            Start-Sleep -Seconds 10
+            certutil.exe -crl | Out-Null
+          }
+        parameters:
+          Name: "{{ pki_root_name }}"
+          Url: http://pki.{{ dns_suffix }}/pki
+
+    - name: Its certificate and revocation list exist
+      ansible.builtin.include_tasks: tasks/pki_root.yml

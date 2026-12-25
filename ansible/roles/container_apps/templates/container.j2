@@ -1,0 +1,31 @@
+[Unit]
+Description={{ item.name }}
+{% for other in item.after | default([]) %}
+Wants={{ other }}.service
+After={{ other }}.service
+{% endfor %}
+
+[Container]
+Image={{ item.image }}
+ContainerName={{ item.name }}
+Network=apps.network
+{% for port in item.ports | default([]) %}
+PublishPort={{ port }}
+{% endfor %}
+{% for name, value in (item.env | default({})).items() %}
+Environment="{{ name }}={{ value | string | replace('\\', '\\\\') | replace('%', '%%') }}"
+{% endfor %}
+{% for volume in item.volumes | default([]) %}
+Volume={{ volume }}
+{% endfor %}
+{% if item.command is defined %}
+Exec={{ item.command }}
+{% endif %}
+
+[Service]
+Restart=always
+# The first start downloads the image.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

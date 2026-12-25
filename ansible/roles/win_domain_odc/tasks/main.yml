@@ -1,0 +1,15 @@
+- name: Name server
+  ansible.builtin.include_role:
+    name: win_domain_member
+    tasks_from: dns
+
+- name: Become a domain controller
+  microsoft.ad.domain_controller:
+    state: domain_controller
+    dns_domain_name: "{{ dns_suffix }}"
+    domain_admin_user: "{{ domain_admin }}"
+    domain_admin_password: "{{ demo_password }}"
+    safe_mode_password: "{{ demo_password }}"
+    install_dns: true
+    reboot: true
+    reboot_timeout: 1800

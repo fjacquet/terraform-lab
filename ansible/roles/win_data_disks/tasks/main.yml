@@ -1,0 +1,13 @@
+# Smallest first, so that letters do not depend on the order AWS attaches disks in: D:, then E:.
+- name: Format the new disks
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      $new = Get-Disk | Where-Object PartitionStyle -EQ 'RAW' | Sort-Object Size
+      $Ansible.Changed = [bool]$new
+      foreach ($disk in $new) {
+        if ($disk.IsOffline) { $disk | Set-Disk -IsOffline $false }
+        $disk | Initialize-Disk -PartitionStyle GPT -PassThru |
+          New-Partition -UseMaximumSize -AssignDriveLetter |
+          Format-Volume -FileSystem NTFS -Confirm:$false | Out-Null
+      }

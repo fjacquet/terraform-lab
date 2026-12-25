@@ -1,0 +1,16 @@
+{{ ansible_managed | comment }}
+# sunrpc.rdma_slot_table_entries only exists once rpcrdma is loaded and is read when a transport is created:
+# it must be set after the module load and before the NFS mounts.
+[Unit]
+Description=HPC NFS over RDMA slot table
+After=systemd-modules-load.service
+Before=remote-fs-pre.target
+ConditionPathExists=/proc/sys/sunrpc
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/sysctl -w sunrpc.rdma_slot_table_entries={{ nfs_rdma_slot_table_entries }}
+
+[Install]
+WantedBy=multi-user.target

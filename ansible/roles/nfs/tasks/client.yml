@@ -1,0 +1,17 @@
+- name: Install NFS client
+  ansible.builtin.apt:
+    name: nfs-common
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# hard: a job blocks on a server hiccup instead of failing with I/O errors. noatime: no metadata write per read.
+# nconnect=4: several TCP connections to the one server. rsize/wsize are left to the 1 MiB client/server negotiation.
+# _netdev + nofail: wait for the network at boot, and do not hang boot if the login is down.
+- name: Mount login:/shared on /shared
+  ansible.posix.mount:
+    src: login:/shared
+    path: /shared
+    fstype: nfs4
+    opts: vers=4.2,hard,noatime,nconnect=4,_netdev,nofail
+    state: mounted

@@ -1,0 +1,47 @@
+# Each script compares first, so that a second run reports nothing changed.
+- name: Real-time antivirus off, it slows demos down
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = -not (Get-MpPreference).DisableRealtimeMonitoring
+      if ($Ansible.Changed) { Set-MpPreference -DisableRealtimeMonitoring $true }
+
+- name: NetBIOS over TCP/IP off
+  ansible.windows.win_powershell:
+    script: |
+      $adapters = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled = TRUE AND TcpipNetbiosOptions <> 2'
+      $Ansible.Changed = [bool]$adapters
+      $adapters | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{ TcpipNetbiosOptions = [uint32]2 } | Out-Null
+
+- name: SMB signed, encrypted, without SMB 1 or automatic shares
+  ansible.windows.win_powershell:
+    script: |
+      param([bool]$AutomaticShares)
+      $wanted = @{
+        EnableSMB1Protocol = $false
+        RequireSecuritySignature = $true
+        EnableSecuritySignature = $true
+        EncryptData = $true
+        AutoShareServer = $AutomaticShares
+        AutoShareWorkstation = $AutomaticShares
+        ServerHidden = $true
+        AnnounceServer = $false
+      }
+      $current = Get-SmbServerConfiguration
+      $Ansible.Changed = [bool]($wanted.Keys | Where-Object { $current.$_ -ne $wanted[$_] })
+      if ($Ansible.Changed) {
+        Set-SmbServerConfiguration @wanted -Confirm:$false
+        Restart-Service LanmanServer -Force
+      }
+    parameters:
+      AutomaticShares: "{{ win_server_automatic_shares }}"
+
+- name: Windows firewall
+  ansible.windows.win_firewall:
+    state: "{{ win_server_firewall | ternary('enabled', 'disabled') }}"
+    profiles: [Domain, Private, Public]
+
+- name: OpenSSH server on, it ships with this version of Windows
+  ansible.windows.win_service:
+    name: sshd
+    start_mode: auto
+    state: started

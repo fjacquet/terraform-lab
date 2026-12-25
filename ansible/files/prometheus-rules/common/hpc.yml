@@ -1,0 +1,14 @@
+# Alert rules for both platforms. The role already ships target-down (InstanceDown) and disk-full rules; these are the
+# Slurm ones it does not know. No Alertmanager: the rules are read in Prometheus (Alerts page). Thresholds are hypotheses.
+groups:
+  - name: hpc-slurm
+    rules:
+      # sinfo short state codes (the exporter reports "idle" and "mix"); down, drain and drng are not yet seen on a real cluster.
+      - alert: SlurmNodeDownOrDrained
+        expr: sum(slurm_node_count_per_state{state=~"down.*|drain.*|drng.*|fail.*|maint.*"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} Slurm node(s) down, drained or failing"
+          description: "sinfo -R gives the reason; scontrol update nodename=<n> state=resume once fixed."

@@ -1,0 +1,7 @@
+- name: Include server tasks
+  ansible.builtin.include_tasks: server.yml
+  when: inventory_hostname in groups['login']
+
+- name: Include client tasks
+  ansible.builtin.include_tasks: client.yml
+  when: inventory_hostname in groups['compute']

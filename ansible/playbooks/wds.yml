@@ -1,0 +1,25 @@
+# Network start and custom images only: Microsoft no longer lets WDS install recent Windows from its own boot.wim.
+- name: Windows deployment
+  hosts: wds
+  gather_facts: false
+  become: true
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [WDS, FS-Data-Deduplication]
+  tasks:
+    - name: Create the image store
+      ansible.windows.win_command: wdsutil.exe /Initialize-Server /RemInst:C:\RemoteInstall
+      args:
+        creates: C:\RemoteInstall
+
+    - name: Answer every computer
+      ansible.windows.win_command: wdsutil.exe /Set-Server /AnswerClients:All
+      changed_when: false
+
+    - name: The service runs
+      ansible.windows.win_service:
+        name: WDSServer
+        state: started
+      register: wds_service
+      failed_when: wds_service.state != 'running'

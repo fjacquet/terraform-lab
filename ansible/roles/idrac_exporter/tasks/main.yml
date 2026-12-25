@@ -1,0 +1,58 @@
+---
+- name: Install the iDRAC exporter release
+  ansible.builtin.include_role:
+    name: exporter_binary
+  vars:
+    exporter_binary_name: idrac_exporter
+    exporter_binary_version: "{{ idrac_exporter_version }}"
+    exporter_binary_url: "https://github.com/fjacquet/idrac_exporter/releases/download/v{{ idrac_exporter_version }}"
+    exporter_binary_archive: "idrac_exporter_{{ idrac_exporter_version }}_linux_amd64.tar.gz"
+    exporter_binary_checksums: checksums.txt
+    exporter_binary_user: idrac-exp
+    exporter_binary_restart_handler: Restart idrac exporter
+
+- name: Dell iDRAC exporter configuration directory
+  ansible.builtin.file:
+    path: /etc/idrac_exporter
+    state: directory
+    owner: root
+    group: idrac-exp
+    mode: "0750"
+
+- name: Dell iDRAC exporter configuration
+  ansible.builtin.template:
+    src: idrac.yml.j2
+    dest: /etc/idrac_exporter/idrac.yml
+    owner: root
+    group: idrac-exp
+    mode: "0640"
+    backup: true
+  notify: Restart idrac exporter
+
+# The monitoring account of the BMCs: read-only, not the account that bootstrap.yml uses to change the boot order.
+- name: Dell iDRAC exporter credentials
+  ansible.builtin.template:
+    src: idrac_exporter.env.j2
+    dest: /etc/idrac_exporter/idrac_exporter.env
+    owner: root
+    group: idrac-exp
+    mode: "0640"
+  no_log: true
+  notify: Restart idrac exporter
+
+- name: Dell iDRAC exporter systemd unit
+  ansible.builtin.template:
+    src: idrac_exporter.service.j2
+    dest: /etc/systemd/system/idrac_exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Restart idrac exporter
+
+- name: Dell iDRAC exporter enabled and running
+  ansible.builtin.systemd:
+    name: idrac_exporter
+    enabled: true
+    state: started
+    daemon_reload: true

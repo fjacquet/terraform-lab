@@ -1,0 +1,42 @@
+- name: Folder for installers
+  ansible.windows.win_file:
+    path: C:\installers
+    state: directory
+
+- name: Second administrator
+  ansible.windows.win_user:
+    name: "{{ win_server_admin }}"
+    password: "{{ demo_password }}"
+    password_never_expires: true
+    groups: [Users, Administrators]
+    groups_action: add
+  # A domain controller has no local accounts any more: this one became a domain account.
+  when: ansible_facts.windows_domain_role not in ['Primary domain controller', 'Backup domain controller']
+
+- name: Internet Explorer enhanced security off, for administrators and users
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Microsoft\Active Setup\Installed Components\{{ item }}
+    name: IsInstalled
+    data: 0
+    type: dword
+  loop:
+    - "{A509B1A7-37EF-4b3f-8CFC-4F3A74704073}"
+    - "{A509B1A8-37EF-4b3f-8CFC-4F3A74704073}"
+
+- name: Settings
+  ansible.builtin.include_tasks: settings.yml
+
+- name: Region and language
+  ansible.windows.win_region:
+    format: "{{ win_server_format }}"
+    unicode_language: "{{ win_server_language }}"
+    location: "{{ win_server_location }}"
+    copy_settings: true
+  register: win_server_region
+
+- name: Restart for the language
+  ansible.windows.win_reboot:
+  when: win_server_region.restart_required
+
+- name: Tools
+  ansible.builtin.include_tasks: tools.yml

@@ -1,0 +1,71 @@
+# Read by Zensical: uv run --group docs zensical serve
+site_name: terraform-lab
+site_description: Customer demos on AWS from one settings file
+docs_dir: docs
+exclude_docs: |
+  superpowers/
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy, search.highlight]
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/weather-night, name: Dark}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/weather-sunny, name: Light}
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+nav:
+  - Home: index.md
+  - Quick start: quickstart.md
+  - Prepare a demo: prepare-a-demo.md
+  - Access and accounts: accounts.md
+  - Troubleshooting: troubleshooting.md
+  - Use cases:
+      - All use cases: use-cases/README.md
+      - Entrance:
+          - Guacamole: use-cases/guacamole.md
+          - Management server: use-cases/management-server.md
+          - Windows Admin Center: use-cases/windows-admin-center.md
+      - Windows infrastructure:
+          - Active Directory: use-cases/active-directory.md
+          - Certificates: use-cases/certificates.md
+          - Single sign-on: use-cases/federation.md
+          - File server: use-cases/file-server.md
+          - Failover cluster: use-cases/failover-cluster.md
+          - DHCP: use-cases/dhcp.md
+          - RADIUS: use-cases/network-policy.md
+          - IPAM: use-cases/ipam.md
+          - WSUS: use-cases/windows-updates.md
+          - WDS: use-cases/windows-deployment.md
+          - DirectAccess: use-cases/directaccess.md
+          - Remote desktops: use-cases/remote-desktop.md
+      - Applications:
+          - SQL Server: use-cases/sql-server.md
+          - Oracle: use-cases/oracle.md
+          - SharePoint: use-cases/sharepoint.md
+          - Exchange: use-cases/exchange.md
+          - GLPI: use-cases/glpi.md
+          - Redis: use-cases/redis.md
+          - Vault: use-cases/vault.md
+          - FreeBSD: use-cases/freebsd.md
+      - Backup:
+          - NetBackup: use-cases/netbackup.md
+          - Commvault: use-cases/commvault.md
+      - High performance computing:
+          - Computing cluster: use-cases/hpc.md
+          - Genome sequencing: use-cases/hpc-genomics.md
+          - Dell machines: use-cases/hpc-physical.md
+  - Reference:
+      - Roles: roles.md
+      - Firewall: firewall.md
+      - How it works: how-it-works.md
+      - Decisions: decisions.md

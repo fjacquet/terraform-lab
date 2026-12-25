@@ -1,0 +1,86 @@
+# Issuing authority, in the domain. It asks the root authority to sign it.
+- name: Request of the issuing authority
+  hosts: pki_ica
+  gather_facts: false
+  become: true
+  vars:
+    pki_root_name: "{{ domain_netbios_name }}-ROOT"
+    pki_issuing_name: "{{ domain_netbios_name }}-ISSUING"
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [ADCS-Cert-Authority]
+  tasks:
+    - name: Certificate and revocation list of the root authority
+      ansible.builtin.include_tasks: tasks/pki_root.yml
+
+    - name: Trust the root authority, then write the request
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Root, [string]$Name, [string]$Crt, [string]$Crl)
+          $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'
+          $Ansible.Changed = -not (Get-ItemProperty $key -Name Active -ErrorAction SilentlyContinue).Active
+          if ($Ansible.Changed) {
+            [IO.File]::WriteAllBytes("C:\installers\$Root.crt", [Convert]::FromBase64String($Crt))
+            [IO.File]::WriteAllBytes("C:\installers\$Root.crl", [Convert]::FromBase64String($Crl))
+            certutil.exe -dspublish -f "C:\installers\$Root.crt" RootCA | Out-Null
+            certutil.exe -addstore -f root "C:\installers\$Root.crt" | Out-Null
+            certutil.exe -addstore -f root "C:\installers\$Root.crl" | Out-Null
+            Install-AdcsCertificationAuthority -CAType EnterpriseSubordinateCA -CACommonName $Name -KeyLength 4096 `
+              -HashAlgorithmName SHA512 -CryptoProviderName 'RSA#Microsoft Software Key Storage Provider' `
+              -OutputCertRequestFile C:\installers\issuing.req -Force -WarningAction SilentlyContinue | Out-Null
+          }
+          $running = (Get-Service certsvc).Status -eq 'Running'
+          $Ansible.Result = if ($running) { '' } else { Get-Content C:\installers\issuing.req -Raw }
+        parameters:
+          Root: "{{ pki_root_name }}"
+          Name: "{{ pki_issuing_name }}"
+          Crt: "{{ pki_root_files.result.crt }}"
+          Crl: "{{ pki_root_files.result.crl }}"
+      register: pki_ica_request
+
+    - name: Have it signed, once
+      when: pki_ica_request.result | length > 0
+      block:
+        - name: Sign it on the root authority
+          ansible.windows.win_powershell:
+            error_action: stop
+            script: |
+              param([string]$Request, [string]$Root)
+              $file = 'C:\installers\issuing'
+              Remove-Item "$file.*" -ErrorAction SilentlyContinue
+              Set-Content "$file.req" $Request -Encoding ascii
+              $config = "$env:COMPUTERNAME\$Root"
+              $id = [regex]::Match((certreq.exe -submit -q -config $config "$file.req" "$file.crt" | Out-String), '\d+').Value
+              certutil.exe -resubmit $id | Out-Null
+              certreq.exe -retrieve -q -f -config $config $id "$file.crt" | Out-Null
+              $Ansible.Result = Get-Content "$file.crt" -Raw
+            parameters:
+              Request: "{{ pki_ica_request.result }}"
+              Root: "{{ pki_root_name }}"
+          delegate_to: "{{ groups['pki_rca'][0] }}"
+          become: false
+          register: pki_ica_certificate
+
+        - name: Install the signed certificate and start
+          ansible.windows.win_powershell:
+            error_action: stop
+            script: |
+              param([string]$Certificate)
+              Set-Content C:\installers\issuing.crt $Certificate -Encoding ascii
+              certutil.exe -f -installcert C:\installers\issuing.crt | Out-Null
+              Start-Service certsvc
+            parameters:
+              Certificate: "{{ pki_ica_certificate.result }}"
+
+    - name: The authority answers
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          certutil.exe -ping | Out-Null
+          $Ansible.Result = $LASTEXITCODE
+      register: pki_ica_ping
+      until: pki_ica_ping.result == 0
+      retries: 12
+      delay: 10

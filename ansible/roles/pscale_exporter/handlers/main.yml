@@ -1,0 +1,6 @@
+---
+- name: Restart pscale exporter
+  ansible.builtin.systemd:
+    name: pscale_exporter
+    state: restarted
+    daemon_reload: true

@@ -1,0 +1,11 @@
+- name: Update every package
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+    cache_valid_time: 3600
+    autoremove: true
+    autoclean: true
+
+- name: Install the basics
+  ansible.builtin.apt:
+    name: [aptitude, curl, gnupg]

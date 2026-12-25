@@ -1,0 +1,2 @@
+# Egress ouvert voulu : pas de NAT, chaque nœud joint les miroirs apt par l'Internet gateway (ADR 0001).
+AWS-0104

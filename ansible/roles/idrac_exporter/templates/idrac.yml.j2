@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# The credentials are not here: CONFIG_DEFAULT_USERNAME and CONFIG_DEFAULT_PASSWORD (EnvironmentFile) override them.
+address: {{ idrac_exporter_listen }}
+port: {{ idrac_exporter_port }}
+timeout: {{ idrac_exporter_timeout }}
+hosts:
+  default:
+    username: set-by-environment
+    password: set-by-environment
+    # BMCs use self-signed certificates until the site installs its own.
+    verify: false
+metrics:
+  all: true

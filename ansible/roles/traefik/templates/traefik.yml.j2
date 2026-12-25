@@ -1,0 +1,33 @@
+# {{ ansible_managed }}
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+{% if traefik_acme_email | length > 0 %}
+      email: "{{ traefik_acme_email }}"
+{% endif %}
+      storage: /var/lib/traefik/acme.json
+      caServer: "{{ traefik_acme_ca_server }}"
+      httpChallenge:
+        entryPoint: web
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+
+log:
+  level: INFO

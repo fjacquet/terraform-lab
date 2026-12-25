@@ -1,0 +1,76 @@
+# Every file is a Commvault custom package. Those of the agents name this server, so that they register by themselves.
+- name: Commvault (formerly Simpana)
+  hosts: simpana
+  gather_facts: false
+  vars:
+    installers_role: simpana
+  roles:
+    - win_data_disks
+    - installers
+  handlers:
+    - name: Restart
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+  tasks:
+    - name: Install it
+      ansible.builtin.include_tasks: tasks/commvault_windows.yml
+
+- name: Commvault agent on Windows
+  hosts: backup_clients:&windows:!simpana
+  gather_facts: false
+  vars:
+    installers_role: simpana-windows
+  roles:
+    - installers
+  handlers:
+    - name: Restart
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+  tasks:
+    - name: Install it
+      ansible.builtin.include_tasks: tasks/commvault_windows.yml
+
+- name: Commvault agent on Linux
+  hosts: backup_clients:&linux:!simpana
+  gather_facts: false
+  become: true
+  vars:
+    installers_role: simpana-linux
+  roles:
+    - installers
+  tasks:
+    - name: Folder of the package
+      ansible.builtin.file:
+        path: /var/tmp/commvault
+        state: directory
+        mode: "0700"
+
+    - name: Unpack it
+      ansible.builtin.unarchive:
+        src: /var/tmp/{{ installers_files[installers_role] | basename }}
+        dest: /var/tmp/commvault
+        remote_src: true
+
+    - name: Find the installation script
+      ansible.builtin.find:
+        paths: /var/tmp/commvault
+        patterns: cvpkgadd
+        recurse: true
+      register: simpana_script
+      failed_when: simpana_script.matched < 1
+
+    - name: Install it
+      ansible.builtin.command:
+        cmd: "{{ simpana_script.files[0].path }}"
+        chdir: "{{ simpana_script.files[0].path | dirname }}"
+        creates: /opt/commvault
+      async: 3600
+      poll: 15
+
+    - name: Its services run
+      ansible.builtin.command: pgrep -x cvd
+      register: simpana_agent
+      changed_when: false
+      until: simpana_agent.rc == 0
+      retries: 30
+      delay: 10

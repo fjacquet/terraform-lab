@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+http:
+  routers:
+{% for page in traefik_pages %}
+    {{ page.name }}:
+      rule: "Host(`{{ page.host }}`)"
+      entryPoints:
+        - websecure
+      service: {{ page.name }}
+      tls:
+        certResolver: letsencrypt
+{% endfor %}
+  services:
+{% for page in traefik_pages %}
+    {{ page.name }}:
+      loadBalancer:
+        serversTransport: inside
+        servers:
+          - url: "{{ page.url }}"
+{% endfor %}
+  # Servers behind this entrance have self-signed certificates.
+  serversTransports:
+    inside:
+      insecureSkipVerify: true

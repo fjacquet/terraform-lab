@@ -1,0 +1,12 @@
+---
+traefik_version: "3.7.16"
+# Each: name, host (public name), url (where the page really is). By default the one page of the HPC login: Grafana, which
+# listens on loopback only, under traefik_domain. That name has no default: the role refuses to run without it.
+traefik_pages:
+  - name: grafana
+    host: "{{ traefik_domain }}"
+    url: http://127.0.0.1:3000
+# Real certificates. letsencrypt_staging: true gives test ones, without the limits of Let's Encrypt.
+traefik_acme_ca_server: "https://acme{{ '-staging' if letsencrypt_staging | default(false) | bool else '' }}-v02.api.letsencrypt.org/directory"
+# Optional: left empty, no address is sent to the CA.
+traefik_acme_email: ""

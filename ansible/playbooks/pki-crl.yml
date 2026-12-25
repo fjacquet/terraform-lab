@@ -1,0 +1,41 @@
+- name: Web server of the certificates and revocation lists
+  hosts: pki_crl
+  gather_facts: false
+  vars:
+    pki_root_name: "{{ domain_netbios_name }}-ROOT"
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [Web-Server]
+  tasks:
+    - name: Certificate and revocation list of the root authority
+      ansible.builtin.include_tasks: tasks/pki_root.yml
+
+    # Double escaping: the names of delta lists contain a plus sign.
+    - name: Publish the folder and the root authority
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Name, [string]$Crt, [string]$Crl)
+          Import-Module WebAdministration
+          $Ansible.Changed = -not (Get-WebVirtualDirectory -Site 'Default Web Site' -Name pki)
+          New-Item C:\pki -ItemType Directory -Force | Out-Null
+          [IO.File]::WriteAllBytes("C:\pki\$Name.crt", [Convert]::FromBase64String($Crt))
+          [IO.File]::WriteAllBytes("C:\pki\$Name.crl", [Convert]::FromBase64String($Crl))
+          if ($Ansible.Changed) {
+            New-WebVirtualDirectory -Site 'Default Web Site' -Name pki -PhysicalPath C:\pki | Out-Null
+            Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location 'Default Web Site/pki' `
+              -Filter system.webServer/security/requestFiltering -Name allowDoubleEscaping -Value $true
+          }
+        parameters:
+          Name: "{{ pki_root_name }}"
+          Crt: "{{ pki_root_files.result.crt }}"
+          Crl: "{{ pki_root_files.result.crl }}"
+
+    - name: The revocation list can be downloaded
+      ansible.windows.win_uri:
+        url: http://localhost/pki/{{ pki_root_name }}.crl
+      register: pki_crl_page
+      until: pki_crl_page is succeeded
+      retries: 12
+      delay: 5

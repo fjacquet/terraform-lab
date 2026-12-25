@@ -1,0 +1,179 @@
+# Why each port of catalogue.yaml is open. The reason also appears next to the rule in the AWS console.
+# tests/test_firewall.py refuses a port without a reason, and `all` outside the list at the end.
+
+ports:
+  icmp:
+    what: Ping, used by Windows to choose a domain controller
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  tcp/22:
+    what: SSH
+    source: https://man.openbsd.org/sshd
+  tcp/25:
+    what: Mail between servers
+    source: https://learn.microsoft.com/en-us/exchange/plan-and-deploy/deployment-ref/network-ports
+  tcp/53:
+    what: Names
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  udp/53:
+    what: Names
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  udp/67:
+    what: Address requests
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  udp/69:
+    what: Network start, file transfer
+    source: https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc732918(v=ws.10)
+  tcp/80:
+    what: Web pages and certificate checks
+    source: https://letsencrypt.org/docs/challenge-types/
+  tcp/88:
+    what: Kerberos
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  udp/88:
+    what: Kerberos
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  udp/123:
+    what: Time
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  tcp/135:
+    what: Finds the port of a Windows service, RPC
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/389:
+    what: Directory, LDAP
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  udp/389:
+    what: Directory, LDAP
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  tcp/443:
+    what: Secure web pages
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/445:
+    what: Windows file sharing and remote administration
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/464:
+    what: Kerberos password change
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  udp/464:
+    what: Kerberos password change
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  tcp/587:
+    what: Mail from applications
+    source: https://learn.microsoft.com/en-us/exchange/plan-and-deploy/deployment-ref/network-ports
+  tcp/636:
+    what: Directory over TLS
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  tcp/647:
+    what: Two DHCP servers sharing addresses
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/1433:
+    what: SQL Server
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/1521:
+    what: Oracle
+    source: https://www.oracle.com/database/free/get-started/
+  tcp/1556:
+    what: NetBackup services, both ways
+    source: https://docs.cohesity.com/docs/netbackup/11.1/80731497-171082245-0/v124789527-171082245
+  udp/1812-1813:
+    what: RADIUS
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/2016:
+    what: SharePoint administration page, port chosen in sharepoint.yml
+    source: https://learn.microsoft.com/en-us/powershell/module/sharepoint-server/new-spcentraladministration
+  tcp/3268-3269:
+    what: Directory of the whole forest
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+  tcp/3343:
+    what: Cluster, node joining
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  udp/3343:
+    what: Cluster heartbeat
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/3389:
+    what: Remote desktop
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  udp/4011:
+    what: Network start
+    source: https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc732918(v=ws.10)
+  tcp/5022:
+    what: SQL Server copies kept in step
+    source: https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/prereqs-restrictions-recommendations-always-on-availability
+  tcp/5040:
+    what: Windows deployment
+    source: https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc732918(v=ws.10)
+  tcp/5985-5986:
+    what: Windows remote management
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/5986:
+    what: Windows remote management over TLS
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  tcp/6379:
+    what: Redis
+    source: https://redis.io/docs/latest/operate/oss_and_stack/management/security/
+  tcp/8200:
+    what: Vault
+    source: https://developer.hashicorp.com/vault/docs/configuration/listener/tcp
+  tcp/8400:
+    what: Commvault data
+    source: https://documentation.commvault.com/fujitsu/11.44/software/port_requirements_for_commvault.html
+  tcp/8401:
+    what: Commvault console
+    source: https://documentation.commvault.com/fujitsu/11.44/software/port_requirements_for_commvault.html
+  tcp/8403:
+    what: Commvault data and control
+    source: https://documentation.commvault.com/fujitsu/11.44/software/port_requirements_for_commvault.html
+  tcp/8530-8531:
+    what: Windows updates
+    source: https://learn.microsoft.com/en-us/windows-server/administration/windows-server-update-services/deploy/2-configure-wsus
+  tcp/9389:
+    what: Active Directory from PowerShell
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/specify-server-port-active-directory-powershell-cmdlet
+  tcp/10082:
+    what: NetBackup deduplication engine
+    source: https://docs.cohesity.com/docs/netbackup/11.1/80731497-171082245-0/v124789758-171082245
+  tcp/10102:
+    what: NetBackup deduplication manager
+    source: https://docs.cohesity.com/docs/netbackup/11.1/80731497-171082245-0/v124789758-171082245
+  tcp/13724:
+    what: NetBackup network service
+    source: https://docs.cohesity.com/docs/netbackup/11.1/80731497-171082245-0/v124789527-171082245
+  tcp/48885:
+    what: IPAM console
+    source: https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-R2-and-2012/jj878342(v=ws.11)
+  tcp/49152-65535:
+    what: Ports Windows services pick when they start, RPC
+    source: https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+  udp/64001-65000:
+    what: Network start, sending images
+    source: https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc732918(v=ws.10)
+
+# Pairs where every port is open.
+everything:
+  - from: hpc-login
+    to: hpc-login
+    why: Slurm and MPI choose their ports for each job, NFS and the time service come on top
+    source: https://slurm.schedmd.com/network.html
+  - from: hpc-login
+    to: hpc-compute
+    why: Slurm and MPI choose their ports for each job, NFS and the time service come on top
+    source: https://slurm.schedmd.com/network.html
+  - from: hpc-compute
+    to: hpc-login
+    why: Slurm and MPI choose their ports for each job, NFS and the time service come on top
+    source: https://slurm.schedmd.com/network.html
+  - from: hpc-compute
+    to: hpc-compute
+    why: Slurm and MPI choose their ports for each job, NFS and the time service come on top
+    source: https://slurm.schedmd.com/network.html
+  - from: exchange
+    to: exchange
+    why: Microsoft does not support any restriction between Exchange servers and domain controllers
+    source: https://learn.microsoft.com/en-us/exchange/plan-and-deploy/deployment-ref/network-ports
+  - from: dc
+    to: exchange
+    why: Microsoft does not support any restriction between Exchange servers and domain controllers
+    source: https://learn.microsoft.com/en-us/exchange/plan-and-deploy/deployment-ref/network-ports
+  - from: exchange
+    to: dc
+    why: Microsoft does not support any restriction between Exchange servers and domain controllers
+    source: https://learn.microsoft.com/en-us/exchange/plan-and-deploy/deployment-ref/network-ports

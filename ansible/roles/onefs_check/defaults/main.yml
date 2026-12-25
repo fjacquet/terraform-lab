@@ -1,0 +1,4 @@
+---
+onefs_check_port: 8080
+# The F710 cluster has a self-signed certificate until the site installs its own.
+onefs_check_verify_ssl: false

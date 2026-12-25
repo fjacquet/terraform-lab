@@ -1,0 +1,15 @@
+- name: Management server
+  hosts: mgmt
+  gather_facts: false
+  vars:
+    mgmt_packages: [googlechrome, mremoteng, putty, winscp, sql-server-management-studio]
+  tasks:
+    - name: Administration tools
+      chocolatey.chocolatey.win_chocolatey:
+        name: "{{ mgmt_packages }}"
+
+    - name: They are installed
+      ansible.windows.win_stat:
+        path: C:\Program Files\Google\Chrome\Application\chrome.exe
+      register: mgmt_browser
+      failed_when: not mgmt_browser.stat.exists

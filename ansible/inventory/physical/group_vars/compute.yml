@@ -1,0 +1,37 @@
+---
+# Une carte ConnectX-7 par socket : socket 0 -> rail A, socket 1 -> rail B.
+# EXEMPLES à relever sur le matériel : noms d'interfaces (ip link), périphériques RDMA (rdma link), plages de cœurs (lscpu).
+nic0_iface: ens1f0np0
+nic1_iface: ens2f0np0
+nic0_rdma_dev: mlx5_0
+nic1_rdma_dev: mlx5_1
+socket0_cpus: "0-31"
+socket1_cpus: "32-63"
+nic_queues: 16 # canaux combinés par carte (<= cœurs du socket local)
+
+nics:
+  - name: rail_a
+    iface: "{{ nic0_iface }}"
+    rdma_dev: "{{ nic0_rdma_dev }}"
+    address: "{{ rail_a_ip }}"
+    numa: 0
+    irq_cpus: "{{ socket0_cpus }}"
+    rdma: true
+  - name: rail_b
+    iface: "{{ nic1_iface }}"
+    rdma_dev: "{{ nic1_rdma_dev }}"
+    address: "{{ rail_b_ip }}"
+    numa: 1
+    irq_cpus: "{{ socket1_cpus }}"
+    rdma: true
+
+# Cœurs réservés au noyau (IRQ, rpciod, ksoftirqd) : reportés dans slurm.conf (CpuSpecList, effectif avec task/cgroup).
+slurm_spec_cores_per_socket: 2
+# Forme du nœud pour slurm.conf : EXEMPLES, à relever avec `slurmd -C` sur un compute (jamais devinés).
+# Un Turin peut avoir plus de cœurs par socket et du SMT (ThreadsPerCore 2) : alors --use-hwthread-cpus
+# ou des rangs par nœud dans la limite des cœurs physiques.
+slurm_sockets: 2
+slurm_cores_per_socket: 32
+slurm_threads_per_core: 1
+slurm_real_memory: 760000
+slurm_cpu_spec_list: "0,1,32,33"

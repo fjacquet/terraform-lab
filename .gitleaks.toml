@@ -1,0 +1,12 @@
+# Étend les règles par défaut ; ignore les dossiers générés ou tiers.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "dossiers générés ou tiers"
+paths = [
+  '''(^|/)\.venv/''',
+  '''(^|/)\.ansible/''',
+  '''(^|/)\.terraform/''',
+  '''(^|/)ansible/collections/''',
+]

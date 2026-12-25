@@ -1,0 +1,42 @@
+[project]
+name = "terraform-lab"
+version = "0.1.0"
+description = "Customer demos on AWS from one settings file: Windows, Linux and HPC, with OpenTofu and Ansible"
+readme = "README.md"
+authors = [
+    { name = "Frederic Jacquet", email = "fred@ljf.ch" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "ansible>=14.5.0",
+    "isilon-sdk==0.7.0",
+    "netaddr>=1.3.0",
+    "pypsrp>=0.10.0",
+    "pysocks>=1.7.1",
+]
+
+[project.scripts]
+demo = "demo.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "demo"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "ansible-lint>=26.10.1",
+    "oxbow>=0.8.2",
+    "polars>=2.1.0",
+    "pytest>=9.1.1",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.2",
+]
+docs = [
+    "zensical>=0.1.8",
+]

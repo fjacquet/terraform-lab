@@ -1,0 +1,32 @@
+---
+# May this node be installed (one-time PXE boot, which wipes its disk)? Fails closed.
+# Inputs: install, reinstall, inventory_hostname, bootstrap_probe (the result of `ssh <node> hostname`),
+# bootstrap_power_state (Redfish PowerState, or empty). Output: bootstrap_install (bool), or a failure.
+#
+# Installed: the node answers with its own hostname. Fresh: it cannot be reached AND Redfish says it is Off.
+# Anything else may be a running machine (another hostname, key refused, changed host key, unreachable but On, network
+# problem): refused, because an unanswered probe is not proof that the disk is empty. -e reinstall=<node> overrides.
+- name: Read the SSH probe
+  ansible.builtin.set_fact:
+    bootstrap_forced: "{{ (reinstall | default('')) == inventory_hostname }}"
+    bootstrap_installed: "{{ bootstrap_probe.rc == 0 and (bootstrap_probe.stdout | trim) == inventory_hostname }}"
+    bootstrap_unreachable: >-
+      {{ bootstrap_probe.rc != 0 and
+      (bootstrap_probe.stderr | default('')) is search('timed out|No route to host|Connection refused|Network is unreachable|Could not resolve') }}
+
+- name: Refuse to install a node that may be running
+  ansible.builtin.fail:
+    msg: >-
+      {{ inventory_hostname }}: refusing to install (it would wipe the disk). ssh rc={{ bootstrap_probe.rc }},
+      answer='{{ bootstrap_probe.stdout | trim }}', error='{{ bootstrap_probe.stderr | default('') | trim }}',
+      power='{{ bootstrap_power_state | default('') }}'. A fresh node must be unreachable AND powered Off. To force:
+      -e reinstall={{ inventory_hostname }} (then ssh-keygen -R for its address).
+  when:
+    - install | default(false) | bool
+    - not bootstrap_forced | bool
+    - not bootstrap_installed | bool
+    - not (bootstrap_unreachable | bool and bootstrap_power_state | default('') == 'Off')
+
+- name: Decide
+  ansible.builtin.set_fact:
+    bootstrap_install: "{{ (install | default(false) | bool) and (bootstrap_forced | bool or not bootstrap_installed | bool) }}"

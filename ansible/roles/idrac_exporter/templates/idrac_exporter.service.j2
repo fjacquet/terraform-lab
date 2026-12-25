@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Dell iDRAC (Redfish) Prometheus exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=idrac-exp
+Group=idrac-exp
+EnvironmentFile=/etc/idrac_exporter/idrac_exporter.env
+ExecStart=/usr/local/bin/idrac_exporter --config /etc/idrac_exporter/idrac.yml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

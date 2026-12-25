@@ -1,0 +1,44 @@
+- name: First domain controller
+  hosts: dc[0]
+  gather_facts: false
+  roles:
+    - win_domain_pdc
+
+- name: Other domain controllers, one at a time
+  hosts: dc[1:]
+  gather_facts: false
+  serial: 1
+  roles:
+    - win_domain_odc
+
+- name: Members of the domain
+  hosts: domain:!dc
+  gather_facts: false
+  roles:
+    - win_domain_member
+
+- name: Every server is in the domain
+  hosts: domain
+  gather_facts: false
+  tasks:
+    - name: Read the domain
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $Ansible.Result = (Get-CimInstance Win32_ComputerSystem).Domain
+      register: dc_domain
+      failed_when: dc_domain.result != dns_suffix
+
+- name: Every domain controller answers
+  hosts: dc
+  gather_facts: false
+  tasks:
+    - name: Ask it about the domain
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $Ansible.Result = (Get-ADDomain -Server localhost -ErrorAction Stop).DNSRoot
+      register: dc_answer
+      until: dc_answer is succeeded and dc_answer.result == dns_suffix
+      retries: 30
+      delay: 20

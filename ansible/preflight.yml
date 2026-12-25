@@ -1,0 +1,91 @@
+---
+# Contrôles d'entrée : le premier play de hpc.yml, aussi lançable seul (demo validate physical).
+# Il s'arrête dès qu'une information manque ; les entrées propres à AWS (CIDR, clé, tofu, aws) sont contrôlées par `demo`.
+- name: Preflight inputs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pf_platform: "{{ hostvars[groups['all'] | first]['platform'] | default('') }}"
+    pf_secrets:
+      - vault_idrac_user
+      - vault_idrac_password
+      - vault_idrac_monitor_user
+      - vault_idrac_monitor_password
+      - vault_sonic_admin_password
+      - vault_onefs_api_password
+      - vault_pxe_identity_password_hash
+      - vault_grafana_admin_password
+  tasks:
+    - name: The platform is defined and valid
+      ansible.builtin.assert:
+        that: pf_platform in ['aws', 'physical']
+        fail_msg: "platform must be aws or physical (got '{{ pf_platform }}')"
+        quiet: true
+
+    - name: The login has a private_ip
+      ansible.builtin.assert:
+        that: hostvars[groups['login'] | first]['private_ip'] | default('') | length > 0
+        fail_msg: "private_ip is missing on the login"
+        quiet: true
+
+    - name: Physical compute nodes have mgmt_mac, private_ip and idrac_ip
+      ansible.builtin.assert:
+        that:
+          - hostvars[item]['mgmt_mac'] | default('') | regex_search('^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$') is truthy
+          - hostvars[item]['private_ip'] | default('') | length > 0
+          - hostvars[item]['idrac_ip'] | default('') | length > 0
+        fail_msg: "{{ item }}: mgmt_mac (aa:bb:cc:dd:ee:ff), private_ip and idrac_ip are required"
+        quiet: true
+      loop: "{{ groups['compute'] }}"
+      when: pf_platform == 'physical'
+
+    - name: Physical MAC addresses are unique
+      ansible.builtin.assert:
+        that: macs | length == macs | unique | length
+        fail_msg: "duplicate mgmt_mac among {{ macs }}"
+        quiet: true
+      vars:
+        macs: "{{ groups['compute'] | map('extract', hostvars, 'mgmt_mac') | map('lower') | list }}"
+      when: pf_platform == 'physical'
+
+    - name: Management addresses are inside cluster_cidr
+      ansible.builtin.assert:
+        that: (hostvars[item]['private_ip'] ~ '/32') | ansible.utils.ipaddr(hostvars[item]['cluster_cidr']) is truthy
+        fail_msg: "{{ item }}: private_ip {{ hostvars[item]['private_ip'] }} is outside {{ hostvars[item]['cluster_cidr'] }}"
+        quiet: true
+      loop: "{{ groups['login'] + groups['compute'] }}"
+      when: pf_platform == 'physical'
+
+    - name: Vault secrets are defined and set
+      ansible.builtin.assert:
+        that:
+          - hostvars[groups['all'] | first][item] is defined
+          - hostvars[groups['all'] | first][item] != 'CHANGE_ME'
+        fail_msg: "{{ item }} is missing or still CHANGE_ME: fill group_vars/all/vault.yml (ansible-vault)"
+        quiet: true
+      loop: "{{ pf_secrets }}"
+      when: pf_platform == 'physical'
+
+    - name: PXE inputs are filled in
+      ansible.builtin.assert:
+        that:
+          - hostvars[groups['all'] | first][item] is defined
+          - hostvars[groups['all'] | first][item] != 'CHANGE_ME'
+        fail_msg: "{{ item }} is missing or still CHANGE_ME (ISO URL and SHA256 of Ubuntu 26.04 live-server)"
+        quiet: true
+      loop: [pxe_iso_url, pxe_iso_sha256]
+      when: pf_platform == 'physical'
+
+- name: Preflight switch reachability
+  hosts: switches_mgmt
+  gather_facts: false
+  tasks:
+    - name: The management switch answers on its REST API from this machine
+      tags: switches
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ ansible_httpapi_port | default(443) }}"
+        timeout: 5
+      delegate_to: localhost
+      when: platform | default('') == 'physical'

@@ -1,0 +1,231 @@
+# Play order matters: each play depends on the previous ones.
+
+# Stops at once when an input is missing (platform, physical inventory, vault secrets).
+- name: Preflight
+  ansible.builtin.import_playbook: preflight.yml
+
+# First run right after `tofu apply` must not race sshd, cloud-init or apt-daily.
+# login:compute, not all: the physical inventory also holds the switches (httpapi) and the OneFS node (local connection).
+- name: Wait for hosts
+  hosts: login:compute
+  gather_facts: false
+  tasks:
+    - name: Wait for SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    # rc 2 = cloud-init finished with recoverable errors: not fatal; rc 1 (critical) still fails.
+    - name: Wait for cloud-init
+      ansible.builtin.command: cloud-init status --wait
+      register: cloud_init
+      changed_when: false
+      failed_when: cloud_init.rc not in [0, 2]
+
+# Physical only: front and back switches, one at a time and only pushed with *_apply=true.
+# The pair of front switches is played switch by switch (an MCLAG mistake must not hit both at once).
+- name: Front switches (RoCE, MCLAG)
+  hosts: switches_front
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - role: sonic_front
+      when: platform | default('') == 'physical'
+
+- name: Back-end switches (OneFS, plain Ethernet)
+  hosts: switches_back
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - role: sonic_back
+      when: platform | default('') == 'physical'
+
+# Creates the fixed munge/slurm UIDs before any package exists.
+- name: Base on all nodes
+  hosts: login:compute
+  become: true
+  roles:
+    - base
+
+# Physical machines only. Facts are gathered here (ansible.cfg has gathering = explicit);
+# one node at a time, pilot first.
+- name: Physical base and DOCA
+  hosts: login:compute
+  become: true
+  gather_facts: false
+  serial: 1
+  pre_tasks:
+    - name: Gather the minimum facts (kernel)
+      ansible.builtin.setup:
+        gather_subset: min
+      when: platform == 'physical'
+  roles:
+    - role: host_base
+      when: platform == 'physical'
+      tags: [base]
+    - role: doca
+      when: platform == 'physical'
+      tags: [doca]
+
+- name: Physical rails (MTU, addresses, QoS, IRQ)
+  hosts: login:compute
+  become: true
+  gather_facts: false
+  roles:
+    - role: rails
+      when: platform == 'physical'
+      tags: [rails]
+
+# Physical only: /shared from PowerScale over RDMA on every node, the login included, before the plays that write to it.
+- name: Physical /shared (NFS over RDMA)
+  hosts: login:compute
+  become: true
+  gather_facts: false
+  roles:
+    - role: nfs_rdma
+      when: platform == 'physical'
+      tags: [nfs]
+
+# The key is generated on the login and copied before any Slurm daemon starts (auth/munge).
+- name: Munge on all nodes
+  hosts: login:compute
+  become: true
+  roles:
+    - munge
+
+# Server before clients: the compute mount of login:/shared would fail otherwise. AWS only: on the physical
+# platform /shared comes from PowerScale (nfs_rdma).
+- name: NFS server
+  hosts: login
+  become: true
+  roles:
+    - role: nfs
+      when: platform == 'aws'
+
+- name: NFS clients
+  hosts: compute
+  become: true
+  roles:
+    - role: nfs
+      when: platform == 'aws'
+
+# Before Slurm: libopenmpi-dev pulls libpmix, which slurmd loads once at start (srun --mpi=pmix).
+- name: Open MPI on all nodes
+  hosts: login:compute
+  become: true
+  roles:
+    - mpi
+
+# Before Nextflow: its tasks run on the compute nodes, the login only submits them.
+- name: Containers on compute nodes
+  hosts: compute
+  become: true
+  roles:
+    - containers
+
+# slurmctld first: configless slurmd fetches slurm.conf from login:6817.
+- name: Slurm controller
+  hosts: login
+  become: true
+  roles:
+    - slurm
+
+- name: Slurm nodes
+  hosts: compute
+  become: true
+  roles:
+    - slurm
+
+# Physical machines only: scripts for the Slurm Prolog and TaskProlog, after the Slurm packages.
+- name: Slurm node scripts
+  hosts: compute
+  become: true
+  gather_facts: false
+  roles:
+    - role: slurm_node
+      when: platform == 'physical'
+      tags: [slurm]
+
+# After NFS (/shared) and Slurm: it only drives sbatch from the login.
+- name: Nextflow on the login
+  hosts: login
+  become: true
+  roles:
+    - nextflow
+
+# After the common stack: base writes the /etc/hosts that the Prometheus targets resolve through.
+# gathering = explicit: the monitoring roles read ansible_facts (system, architecture, fqdn), so facts are asked for here.
+- name: Monitoring agents
+  hosts: login:compute
+  become: true
+  gather_facts: true
+  vars_files:
+    - monitoring.yml
+  roles:
+    - prometheus.prometheus.node_exporter
+
+- name: Monitoring server
+  hosts: login
+  become: true
+  gather_facts: true
+  vars_files:
+    - monitoring.yml
+  roles:
+    - prometheus.prometheus.prometheus
+    - grafana.grafana.grafana
+
+- name: Dashboards
+  ansible.builtin.import_playbook: dashboards.yml
+
+# Slurm metrics for Prometheus: needs slurmctld (above), so it comes after the controller play.
+- name: Slurm exporter
+  hosts: login
+  become: true
+  gather_facts: false
+  roles:
+    - slurm_exporter
+
+# Physical only: the exporters of the iDRACs (Redfish) and of PowerScale (OneFS API) run on the login, which reaches both.
+- name: Physical exporters
+  hosts: login
+  become: true
+  gather_facts: false
+  roles:
+    - role: idrac_exporter
+      when: platform == 'physical'
+    - role: pscale_exporter
+      when: platform == 'physical'
+
+# HTTPS in front of Grafana, only when a public name is known (AWS: generated inventory; physical: once the domain is chosen).
+- name: HTTPS front for Grafana
+  hosts: login
+  become: true
+  gather_facts: false
+  roles:
+    - role: traefik
+      when: traefik_domain | default('') | length > 0
+
+# Administrator access to the login over the tailnet. Auth key only (it expires after 90 days at most), no subnet routing,
+# no Funnel. Skipped without a key: the role itself refuses to run without one.
+- name: Tailscale on the login
+  hosts: login
+  become: true
+  gather_facts: true
+  roles:
+    - role: artis3n.tailscale.machine
+      when: tailscale_authkey | default('') | length > 0
+
+# Last: reboots are never done by a handler, only here, one node at a time and only if hpc_allow_reboot.
+- name: Physical reboot if needed
+  hosts: login:compute
+  become: true
+  gather_facts: false
+  serial: 1
+  roles:
+    - role: host_reboot
+      when: platform == 'physical'
+
+# Stops at the first check that fails.
+- name: Validation
+  ansible.builtin.import_playbook: validate.yml

@@ -1,0 +1,132 @@
+---
+# Runs on the login only: the single DHCP server of the management network (dedicated dnsmasq, no proxy mode),
+# TFTP for GRUB, HTTP for the Ubuntu 26.04 live-server ISO and the autoinstall seeds.
+# Only the nodes with install: true get a boot file; the others are served a static lease and boot from their disk.
+# So install must be set back to false once a node is installed (and bootstrap.yml run again): while it stays true, a node
+# whose disk boot fails falls back to PXE and GRUB starts the installer by itself, which wipes the disk.
+- name: Packages for the PXE server
+  ansible.builtin.apt:
+    name:
+      - dnsmasq
+      - nginx
+      - grub-efi-amd64-signed
+      - libarchive-tools
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: PXE directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ pxe_tftp_root }}"
+    - "{{ pxe_tftp_root }}/grub"
+    - "{{ pxe_tftp_root }}/casper"
+    - "{{ pxe_http_root }}"
+    - "{{ pxe_http_root }}/autoinstall"
+
+- name: Signed GRUB for UEFI network boot
+  ansible.builtin.copy:
+    src: "{{ pxe_grub_source }}"
+    dest: "{{ pxe_tftp_root }}/{{ pxe_grub_binary }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ubuntu live-server ISO (pinned by checksum)
+  ansible.builtin.get_url:
+    url: "{{ pxe_iso_url }}"
+    dest: "{{ pxe_http_root }}/{{ pxe_iso_name }}"
+    checksum: "sha256:{{ pxe_iso_sha256 }}"
+    mode: "0644"
+
+# There is no netboot image for the Subiquity installer: the kernel and initrd come from the live-server ISO.
+- name: Kernel and initrd out of the ISO
+  ansible.builtin.command: >-
+    bsdtar -xf {{ pxe_http_root }}/{{ pxe_iso_name }} -C {{ pxe_tftp_root }} casper/vmlinuz casper/initrd
+  args:
+    creates: "{{ pxe_tftp_root }}/casper/initrd"
+
+- name: Dnsmasq configuration (DHCP static leases, TFTP)
+  ansible.builtin.template:
+    src: dnsmasq.conf.j2
+    dest: /etc/dnsmasq.d/hpc-pxe.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+    validate: dnsmasq --test --conf-file=%s
+  notify: Restart dnsmasq
+
+- name: Nginx site for the ISO and the autoinstall seeds
+  ansible.builtin.template:
+    src: nginx-pxe.conf.j2
+    dest: /etc/nginx/conf.d/hpc-pxe.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Reload nginx
+
+- name: GRUB configuration of each node to install (file named after its MAC, lower case)
+  ansible.builtin.template:
+    src: grub.cfg.j2
+    dest: "{{ pxe_tftp_root }}/grub/grub.cfg-01-{{ hostvars[item].mgmt_mac | lower | replace(':', '-') }}"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    pxe_node: "{{ item }}"
+  loop: "{{ __pxe_install_nodes }}"
+
+# GRUB looks for grub.cfg-01-<MAC> (GNU GRUB manual, "Booting GRUB from the network"); the letter case of the
+# MAC in that name is not confirmed by what was read: the upper-case copy covers it. To check on a real node.
+- name: Same file with the MAC in upper case
+  ansible.builtin.file:
+    src: "grub.cfg-01-{{ hostvars[item].mgmt_mac | lower | replace(':', '-') }}"
+    dest: "{{ pxe_tftp_root }}/grub/grub.cfg-01-{{ hostvars[item].mgmt_mac | upper | replace(':', '-') }}"
+    state: link
+  loop: "{{ __pxe_install_nodes }}"
+
+- name: Autoinstall seed directory of each node
+  ansible.builtin.file:
+    path: "{{ pxe_http_root }}/autoinstall/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ __pxe_install_nodes }}"
+
+- name: Autoinstall user-data of each node
+  ansible.builtin.template:
+    src: user-data.j2
+    dest: "{{ pxe_http_root }}/autoinstall/{{ item }}/user-data"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    pxe_node: "{{ item }}"
+  loop: "{{ __pxe_install_nodes }}"
+
+- name: Autoinstall meta-data (empty, required)
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ pxe_http_root }}/autoinstall/{{ item }}/meta-data"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ __pxe_install_nodes }}"
+
+- name: Services enabled and started
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - dnsmasq
+    - nginx

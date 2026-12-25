@@ -1,0 +1,11 @@
+---
+# Where the pre-change snapshot of a switch is written (git-ignored).
+sonic_common_backup_dir: "{{ playbook_dir }}/../backup"
+# Resources saved before an apply: the ones the sonic_* roles manage.
+sonic_common_snapshot_resources:
+  - vlans
+  - interfaces
+  - l2_interfaces
+  - lag_interfaces
+  - mclag
+  - roce

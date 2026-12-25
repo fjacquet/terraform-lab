@@ -1,0 +1,6 @@
+---
+- name: Restart idrac exporter
+  ansible.builtin.systemd:
+    name: idrac_exporter
+    state: restarted
+    daemon_reload: true
