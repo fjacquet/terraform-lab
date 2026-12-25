@@ -9,6 +9,7 @@ output "servers" {
         contains(local.elastic, name) ? aws_eip.this[name].public_ip :
         var.public_ip == "auto" ? aws_instance.this[name].public_ip : null
       )
+      disks = { for disk in keys(var.disks) : disk => aws_ebs_volume.this["${name}/${disk}"].id }
     }
   ]
 }

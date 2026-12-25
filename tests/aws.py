@@ -10,7 +10,7 @@ import yaml
 ANSIBLE = Path(__file__).resolve().parents[1] / "ansible"
 # Characters that break XML, YAML or a shell when somebody forgets to quote.
 PASSWORD = "Pa&ss<word>!12"
-SHAPE = {"vcpus": 4, "threads": 1, "memory_mb": 16384, "efa": False}
+SHAPE = {"vcpus": 4, "threads": 1, "memory_mb": 16384, "efa": False, "disks": {}}
 
 
 def server(

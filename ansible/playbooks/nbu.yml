@@ -4,7 +4,7 @@
   become: true
   gather_facts: false
   vars:
-    linux_data_disks_mounts: [/usr/openv, /backups]
+    linux_data_disks_mounts: {openv: /usr/openv, backups: /backups}
     installers_role: nbu
     nbu_name: "{{ inventory_hostname }}.{{ dns_suffix }}"
   roles:
@@ -251,7 +251,12 @@
       community.windows.win_unzip:
         src: C:\installers\{{ installers_files[installers_role] | basename }}
         dest: C:\installers\netbackup
-        creates: C:\installers\netbackup
+        creates: C:\ProgramData\netbackup-unpacked.done
+
+    - name: Remember that it ended
+      ansible.windows.win_copy:
+        content: ""
+        dest: C:\ProgramData\netbackup-unpacked.done
 
     - name: Find the silent installation script
       ansible.windows.win_find:

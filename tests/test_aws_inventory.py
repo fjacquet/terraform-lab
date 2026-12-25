@@ -50,6 +50,18 @@ def test_private_linux_goes_through_the_bastion(seen):
     assert private.count(known_hosts) == 2 and known_hosts in public
 
 
+def test_long_domain_gets_a_valid_short_name(tmp_path):
+    copy = {"dest": str(tmp_path / "name"), "content": "{{ domain_netbios_name }}"}
+    play(
+        tmp_path,
+        "dc[0]",
+        [{"ansible.builtin.copy": copy}],
+        vars={"dns_suffix": "customer-demonstration.lab"},
+    )
+    # Windows accepts 15 characters.
+    assert (tmp_path / "name").read_text() == "CUSTOMERDEMONST"
+
+
 def test_windows(seen):
     assert seen["dc-0"]["ansible_port"] == seen["mgmt-0"]["ansible_port"] == 5986
     assert seen["dc-0"]["ansible_password"] == PASSWORD

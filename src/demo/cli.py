@@ -23,8 +23,7 @@ SETTINGS = (
     "jsonencode({ allowed_ips = var.allowed_ips, expires = var.expires, "
     "playbooks = { for role, entry in local.catalogue : role => entry.playbook }, "
     "installers = [for product in local.needed_installers : var.installers[product]], "
-    "installers_bucket = var.installers_bucket, aws_profile = var.aws_profile, "
-    "demo_password = var.demo_password })"
+    "installers_bucket = var.installers_bucket, aws_profile = var.aws_profile })"
 )
 
 
@@ -135,9 +134,7 @@ def checked_settings(demo: Demo) -> dict:
     address = config.public_ip()
     for warning in config.warnings(settings, address, date.today()):
         print(f"warning: {warning}", file=sys.stderr)
-    if refusals := config.refusals(
-        settings, demo.root / "ansible", address, config.built_password(demo)
-    ):
+    if refusals := config.refusals(settings, demo.root / "ansible", address):
         raise DemoError("; ".join(refusals))
     return settings
 

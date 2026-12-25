@@ -63,6 +63,12 @@
     validate: dnsmasq --test --conf-file=%s
   notify: Restart dnsmasq
 
+- name: No default site, it takes port 80
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
 - name: Nginx site for the ISO and the autoinstall seeds
   ansible.builtin.template:
     src: nginx-pxe.conf.j2

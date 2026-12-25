@@ -30,6 +30,17 @@ resource "aws_route53_record" "private" {
   records = [module.servers[each.value.role].servers[each.value.index].private_ip]
 }
 
+# Its name can differ from dns_suffix, which is also the Windows domain.
+data "aws_route53_zone" "public" {
+  count = var.public_dns_id == "" ? 0 : 1
+
+  zone_id = var.public_dns_id
+}
+
+locals {
+  public_domain = one([for zone in data.aws_route53_zone.public : "${local.name}.${trimsuffix(zone.name, ".")}"])
+}
+
 # The public zone is never managed here, only referenced. The demo name keeps two demos apart.
 resource "aws_route53_record" "public" {
   for_each = var.public_dns_id == "" ? {} : {
@@ -37,7 +48,7 @@ resource "aws_route53_record" "public" {
   }
 
   zone_id = var.public_dns_id
-  name    = "${each.key}.${local.name}.${var.dns_suffix}"
+  name    = "${each.key}.${local.public_domain}"
   type    = "A"
   ttl     = 300
   records = [module.servers[each.value.role].servers[each.value.index].public_ip]

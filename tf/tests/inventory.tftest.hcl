@@ -9,6 +9,9 @@ mock_provider "aws" {
       efa_supported            = false
     }
   }
+  mock_data "aws_route53_zone" {
+    defaults = { name = "ez-lab.xyz" }
+  }
 }
 
 # No file is written, even by an apply.
@@ -162,14 +165,33 @@ run "web_in_own_zone" {
     public_dns_id = "Z123"
   }
 
+  # Not the name of the Windows domain.
+  override_data {
+    target = data.aws_route53_zone.public[0]
+    values = { name = "customer.com" }
+  }
+
   assert {
-    condition     = output.access["glpi"] == "https://glpi.default.ez-lab.xyz/"
+    condition     = output.access["glpi"] == "https://glpi.default.customer.com/"
     error_message = "own zone rather than sslip.io"
   }
 
   assert {
-    condition     = one([for record in values(aws_route53_record.pages) : one(record.records) if record.name == "glpi.default.ez-lab.xyz"]) == output.bastion_ip
+    condition     = one([for record in values(aws_route53_record.pages) : one(record.records) if record.name == "glpi.default.customer.com"]) == output.bastion_ip
     error_message = "its name leads to the entrance"
+  }
+}
+
+run "disks" {
+  command = apply
+
+  variables {
+    roles = { nbu = 1 }
+  }
+
+  assert {
+    condition     = yamldecode(local_file.inventory.content).all.children.nbu.hosts["nbu-0"].disks == { for disk, volume in module.servers["nbu"].servers[0].disks : disk => volume } && keys(module.servers["nbu"].servers[0].disks) == ["backups", "openv"]
+    error_message = "each disk is known by its volume, never by its size"
   }
 }
 

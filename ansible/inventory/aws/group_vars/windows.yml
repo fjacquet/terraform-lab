@@ -6,7 +6,8 @@ ansible_psrp_cert_validation: ignore
 ansible_password: "{{ demo_password }}"
 # Opened through the bastion by the demo command, on a port of its own. 1234: opened by hand, see docs/troubleshooting.md.
 ansible_psrp_proxy: "{{ 'socks5h://localhost:' ~ tunnel_port | default(1234) if ansible_host == private_ip else '' }}"
-domain_netbios_name: "{{ dns_suffix | split('.') | first | replace('-', '') | upper }}"
+# Windows accepts 15 characters.
+domain_netbios_name: "{{ (dns_suffix | split('.') | first | replace('-', '') | upper)[:15] }}"
 # The local administrator of the first domain controller becomes the administrator of the domain.
 domain_admin: "Administrator@{{ dns_suffix }}"
 # For tasks with `become: true`: they run as the administrator of the domain.

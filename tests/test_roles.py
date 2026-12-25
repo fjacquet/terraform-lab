@@ -199,3 +199,85 @@ def test_servers_outside_the_domain_get_a_name_in_it(tmp_path):
         "login": "10.0.0.9",
         "c1": "10.0.0.8",
     }
+
+
+# Long installations: the vendor's own files appear early, so they do not prove that it ended.
+@pytest.mark.parametrize(
+    ("file", "command"),
+    [
+        ("exchange.yml", "Setup.exe {{ exchange_terms }}"),
+        ("wsus.yml", "WsusUtil.exe postinstall"),
+        ("simpana.yml", "simpana_script.files[0].path"),
+        ("tasks/commvault_windows.yml", "Setup.exe /silent"),
+        ("tasks/commvault_windows.yml", "win_unzip"),
+        ("nbu.yml", "win_unzip"),
+    ],
+)
+def test_interrupted_installation_is_started_again(file, command):
+    tasks = [
+        task
+        for task in tasks_in(yaml.safe_load((ANSIBLE / "playbooks" / file).read_text()))
+        if "name" in task and not {"hosts", "tasks", "block"} & set(task)
+    ]
+    index = next(i for i, task in enumerate(tasks) if command in str(task))
+    marker = next(
+        node["creates"] for node in tasks_in(tasks[index]) if "creates" in node
+    )
+    # A file of ours, written once the command succeeded.
+    after = tasks[index + 1]
+    module = after.get("ansible.windows.win_copy") or after.get("ansible.builtin.copy")
+    assert marker.endswith(".done") and module["dest"] == marker
+
+
+def test_sharepoint_prerequisites_run_until_nothing_is_left():
+    book = yaml.safe_load((ANSIBLE / "playbooks/sharepoint.yml").read_text())[0]
+    loop = next(t for t in book["tasks"] if "sharepoint_needs.yml" in str(t))
+    assert len(loop["loop"]) >= 3
+    names = [task["name"] for task in book["tasks"]]
+    done = book["tasks"][names.index(loop["name"]) + 1]["ansible.builtin.assert"]
+    # 1001: a pending restart blocked it, nothing more was installed.
+    assert done["that"] == "sharepoint_needs.rc | default(0) == 0"
+
+
+def test_ssh_restarts_before_anything_else_can_fail():
+    tasks = yaml.safe_load(
+        (ANSIBLE / "roles/linux_demo_user/tasks/main.yml").read_text()
+    )
+    assert tasks[-1]["ansible.builtin.meta"] == "flush_handlers"
+
+
+def test_windows_only_answers_once_it_has_its_name():
+    script = (ANSIBLE.parent / "tf/templates/windows.ps1.tftpl").read_text()
+    lines = [line for line in script.splitlines() if "5986" in line]
+    # The rule is made at the next start, by a task: nothing answers before the restart that gives the name.
+    assert lines and all("-Argument" in line for line in lines)
+    assert script.index("Register-ScheduledTask") < script.index("Rename-Computer")
+
+
+def test_stopped_server_is_not_replaced():
+    # The mocked provider cannot show it: AWS takes the public address back when a server stops, and the provider then
+    # wants a new server.
+    module = (ANSIBLE.parent / "tf/modules/ec2-instance/main.tf").read_text()
+    ignored = re.search(r"ignore_changes = \[(.*?)\]", module)
+    assert ignored and "associate_public_ip_address" in ignored[1]
+
+
+@pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs PowerShell")
+def test_boot_script_parses(tmp_path):
+    script = (ANSIBLE.parent / "tf/templates/windows.ps1.tftpl").read_text()
+    script = script.replace("<powershell>", "").replace("</powershell>", "")
+    opening = re.search(r'-Argument "-NoProfile -Command (.*)"', script)
+    assert opening
+    for index, text in enumerate((script, opening[1])):
+        file = tmp_path / f"{index}.ps1"
+        file.write_text(text)
+        check = f"""$errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile('{file}', [ref]$null, [ref]$errors)
+          $errors | ForEach-Object {{ $_.Message }}"""
+        done = subprocess.run(
+            ["pwsh", "-NoProfile", "-Command", check],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert not done.stdout.strip(), done.stdout

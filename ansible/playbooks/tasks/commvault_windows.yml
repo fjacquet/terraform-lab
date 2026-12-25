@@ -4,7 +4,12 @@
   community.windows.win_unzip:
     src: C:\installers\{{ installers_files[installers_role] | basename }}
     dest: C:\installers\{{ installers_role }}
-    creates: C:\installers\{{ installers_role }}
+    creates: C:\ProgramData\commvault-unpacked.done
+
+- name: Remember that it is unpacked
+  ansible.windows.win_copy:
+    content: ""
+    dest: C:\ProgramData\commvault-unpacked.done
 
 - name: Find Setup.exe
   ansible.windows.win_find:
@@ -18,12 +23,17 @@
   ansible.windows.win_command: Setup.exe /silent /play install.xml
   args:
     chdir: "{{ commvault_setup.files[0].path | win_dirname }}"
-    creates: C:\Program Files\Commvault
+    creates: C:\ProgramData\commvault-setup.done
   async: 10800
   poll: 30
   register: commvault_install
   failed_when: commvault_install.rc | default(0) not in [0, 3010]
   notify: Restart
+
+- name: Remember that it is installed
+  ansible.windows.win_copy:
+    content: ""
+    dest: C:\ProgramData\commvault-setup.done
 
 - name: Restart now if needed
   ansible.builtin.meta: flush_handlers

@@ -5,7 +5,7 @@
   vars_files:
     - ../../versions.yaml
   vars:
-    linux_data_disks_mounts: [/opt/oracle]
+    linux_data_disks_mounts: {u01: /opt/oracle}
     oracle_download: https://download.oracle.com/otn-pub/otn_software/db-free
     oracle_yum: https://yum.oracle.com/repo/OracleLinux/OL10/appstream/x86_64/getPackage
   roles:

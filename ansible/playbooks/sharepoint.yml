@@ -11,24 +11,23 @@
       ansible.windows.win_reboot:
         reboot_timeout: 1800
   tasks:
+    - name: Is it installed already
+      ansible.windows.win_stat:
+        path: C:\Program Files\Common Files\microsoft shared\Web Server Extensions\16\BIN\PSCONFIG.EXE
+      register: sharepoint_installed
+
+    - name: Install what it needs, with a restart after each pass that asks for one
+      ansible.builtin.include_tasks: tasks/sharepoint_needs.yml
+      loop: [1, 2, 3, 4, 5]
+
+    - name: Nothing is left to install
+      ansible.builtin.assert:
+        that: sharepoint_needs.rc | default(0) == 0
+        fail_msg: "prerequisiteinstaller.exe still asks for a restart after five passes: {{ sharepoint_needs.rc | default(0) }}"
+        quiet: true
+      when: not sharepoint_installed.stat.exists
+
     - name: Open the image
-      community.windows.win_disk_image:
-        image_path: C:\installers\{{ installers_files.sharepoint | basename }}
-      register: sharepoint_media
-
-    # 1001 and 3010: finished, but a restart is needed before the next step.
-    - name: Install what it needs
-      ansible.windows.win_command: "{{ sharepoint_media.mount_paths[0] }}prerequisiteinstaller.exe /unattended"
-      args:
-        creates: C:\Program Files\Common Files\microsoft shared\Web Server Extensions\16\BIN\PSCONFIG.EXE
-      register: sharepoint_needs
-      failed_when: sharepoint_needs.rc | default(0) not in [0, 1001, 3010]
-      notify: Restart
-
-    - name: Restart now if needed
-      ansible.builtin.meta: flush_handlers
-
-    - name: Open the image again
       community.windows.win_disk_image:
         image_path: C:\installers\{{ installers_files.sharepoint | basename }}
       register: sharepoint_media

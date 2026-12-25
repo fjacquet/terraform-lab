@@ -63,9 +63,15 @@
       ansible.builtin.command:
         cmd: "{{ simpana_script.files[0].path }}"
         chdir: "{{ simpana_script.files[0].path | dirname }}"
-        creates: /opt/commvault
+        creates: /var/lib/commvault-agent.done
       async: 3600
       poll: 15
+
+    - name: Remember that it ended
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/commvault-agent.done
+        mode: "0644"
 
     - name: Its services run
       ansible.builtin.command: pgrep -x cvd

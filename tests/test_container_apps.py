@@ -62,3 +62,12 @@ def test_images_are_pinned_in_versions_yaml(name):
     for image in images:
         product = re.search(r"\{\{ products\.(\w+)\.version \}\}", image)
         assert product and product[1] in PRODUCTS
+
+
+def test_an_application_that_failed_to_start_is_started_by_the_next_build():
+    tasks = yaml.safe_load(
+        (ANSIBLE / "roles/container_apps/tasks/main.yml").read_text()
+    )
+    last = tasks[-1]["ansible.builtin.systemd_service"]
+    assert last["state"] == "started" and last["daemon_reload"] is True
+    assert tasks[-2]["ansible.builtin.meta"] == "flush_handlers"

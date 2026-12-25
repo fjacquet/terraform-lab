@@ -14,7 +14,12 @@
       ansible.windows.win_command: WsusUtil.exe postinstall CONTENT_DIR=D:\WSUS
       args:
         chdir: C:\Program Files\Update Services\Tools
-        creates: D:\WSUS\WsusContent
+        creates: C:\ProgramData\wsus-postinstall.done
+
+    - name: Remember that it ended
+      ansible.windows.win_copy:
+        content: ""
+        dest: C:\ProgramData\wsus-postinstall.done
 
     - name: English only, download when approved, groups
       ansible.windows.win_powershell:

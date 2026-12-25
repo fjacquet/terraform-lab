@@ -1,5 +1,7 @@
 <powershell>
 $ErrorActionPreference = 'Stop'
+# EC2Launch runs this again after the restart it asks for.
+if ($env:COMPUTERNAME -eq '${name}') { exit }
 $password = ConvertTo-SecureString '${password}' -AsPlainText -Force
 New-LocalUser -Name ansible -Password $password -PasswordNeverExpires
 Add-LocalGroupMember -Group Administrators -Member ansible
@@ -7,6 +9,8 @@ Set-LocalUser -Name Administrator -Password $password
 Enable-PSRemoting -Force -SkipNetworkProfileCheck
 $cert = New-SelfSignedCertificate -DnsName '${name}' -CertStoreLocation Cert:\LocalMachine\My
 New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $cert.Thumbprint -Force
-New-NetFirewallRule -DisplayName 'WinRM HTTPS' -Direction Inbound -Protocol TCP -LocalPort 5986 -Action Allow
+# The door only opens at the next start, or Ansible could come in just before the restart below.
+$open = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -Command while (-not (Get-NetFirewallRule -Name winrm-https -ErrorAction SilentlyContinue)) { New-NetFirewallRule -Name winrm-https -DisplayName 'WinRM HTTPS' -Direction Inbound -Protocol TCP -LocalPort 5986 -Action Allow; Start-Sleep 5 }"
+Register-ScheduledTask -TaskName 'Open WinRM' -Action $open -Trigger (New-ScheduledTaskTrigger -AtStartup) -User SYSTEM -RunLevel Highest
 Rename-Computer -NewName '${name}' -Force -Restart
 </powershell>

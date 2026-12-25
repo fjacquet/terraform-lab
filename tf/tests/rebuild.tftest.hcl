@@ -57,3 +57,15 @@ run "newer_image" {
     error_message = "a newer vendor image must not replace running servers"
   }
 }
+
+# Windows servers get their password at their first start only.
+run "other_password" {
+  command = plan
+
+  variables {
+    roles         = { guacamole = 1 }
+    demo_password = "An0therOne!!"
+  }
+
+  expect_failures = [terraform_data.first_password]
+}

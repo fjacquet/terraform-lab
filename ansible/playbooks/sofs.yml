@@ -15,7 +15,7 @@
   tasks:
     # Distributed: the name of the cluster answers with the addresses of its nodes. Any other address would have to be
     # declared to AWS.
-    - name: Create the cluster
+    - name: Create the cluster, or add the new servers to it
       ansible.windows.win_powershell:
         error_action: stop
         script: |
@@ -24,6 +24,12 @@
           if ($Ansible.Changed) {
             New-Cluster -Name sofs -Node $Nodes -NoStorage -AdministrativeAccessPoint Dns `
               -ManagementPointNetworkType Distributed | Out-Null
+          } else {
+            $members = (Get-ClusterNode).Name
+            foreach ($node in $Nodes | Where-Object { $_ -notin $members }) {
+              Add-ClusterNode -Name $node -NoStorage | Out-Null
+              $Ansible.Changed = $true
+            }
           }
         parameters:
           Nodes: "{{ groups['sofs'] }}"

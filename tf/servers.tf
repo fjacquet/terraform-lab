@@ -38,6 +38,20 @@ locals {
   }
 }
 
+# Windows takes its password at its first start only. Made before the servers: it also counts when a first build stopped halfway.
+resource "terraform_data" "first_password" {
+  input = var.demo_password
+
+  lifecycle {
+    ignore_changes = [input]
+
+    postcondition {
+      condition     = self.output == var.demo_password
+      error_message = "demo_password changed, but Windows servers keep the first one. Put it back, or destroy the demo first."
+    }
+  }
+}
+
 module "servers" {
   source   = "./modules/ec2-instance"
   for_each = local.catalogue
@@ -58,5 +72,5 @@ module "servers" {
   user_data = local.user_data[each.key]
 
   # Boot scripts and package installs need the way out; on destroy, it goes last.
-  depends_on = [aws_route_table_association.this, aws_vpc_security_group_egress_rule.all]
+  depends_on = [aws_route_table_association.this, aws_vpc_security_group_egress_rule.all, terraform_data.first_password]
 }

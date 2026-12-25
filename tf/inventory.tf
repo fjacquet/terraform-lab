@@ -15,6 +15,7 @@ locals {
           threads      = module.servers[role].shape.threads
           memory_mb    = module.servers[role].shape.memory_mb
           efa          = entry.efa
+          disks        = server.disks
         }
       }
     }

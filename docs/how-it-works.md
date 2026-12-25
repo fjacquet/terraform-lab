@@ -69,7 +69,7 @@ flowchart TB
 | Role | Use it for |
 |---|---|
 | `win_features` | install Windows features and restart if needed |
-| `win_data_disks`, `linux_data_disks` | prepare the extra disks, smallest first |
+| `win_data_disks`, `linux_data_disks` | prepare the extra disks of the catalogue, found by their AWS volume |
 | `container_apps` | run a list of containers as services |
 | `installers` | download a vendor file from S3 |
 | `traefik` | publish web pages with certificates |

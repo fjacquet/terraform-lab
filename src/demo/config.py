@@ -8,8 +8,6 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-import yaml
-
 CHECKIP_URL = "https://checkip.amazonaws.com"
 PHYSICAL = "physical"
 
@@ -61,7 +59,8 @@ def load(name: str, root: Path, vault_password_file: Path | None = None) -> Demo
         )
     if vault_password_file is not None and not vault_password_file.is_file():
         raise DemoError(f"vault password file not found: {vault_password_file}")
-    return Demo(name, root, vault_password_file)
+    # Ansible runs in its own folder.
+    return Demo(name, root, vault_password_file and vault_password_file.resolve())
 
 
 def not_ready(playbooks: dict[str, str], ansible: Path) -> tuple[str, ...]:
@@ -80,17 +79,7 @@ def allowed(address: str, ranges: Iterable[str]) -> bool:
     )
 
 
-def built_password(demo: Demo) -> str | None:
-    """The password the servers of this demo were created with, None before the first build."""
-    inventory = demo.root / "ansible" / demo.inventory
-    if not inventory.is_file():
-        return None
-    return yaml.safe_load(inventory.read_text())["all"]["vars"]["demo_password"]
-
-
-def refusals(
-    settings: dict, ansible: Path, address: str | None, password: str | None
-) -> tuple[str, ...]:
+def refusals(settings: dict, ansible: Path, address: str | None) -> tuple[str, ...]:
     """Reasons to stop before anything is created."""
     roles = not_ready(settings["playbooks"], ansible)
     ranges = ", ".join(settings["allowed_ips"])
@@ -103,13 +92,6 @@ def refusals(
         *(
             [f"your public address is {address}, but allowed_ips only has {ranges}"]
             if address and not allowed(address, settings["allowed_ips"])
-            else []
-        ),
-        *(
-            [
-                "demo_password changed, but Windows servers keep the first one: destroy the demo first"
-            ]
-            if password not in (None, settings["demo_password"])
             else []
         ),
     )

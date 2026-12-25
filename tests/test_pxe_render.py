@@ -98,7 +98,9 @@ def test_a_node_without_install_gets_a_lease_but_never_the_installer(tmp_path):
 
 def test_grub_entry_escapes_the_semicolon_and_points_at_the_node_seed(tmp_path):
     grub = (render(tmp_path) / "c2.grub.cfg").read_text()
-    assert "autoinstall ds=nocloud-net\\;s=http://10.20.0.10/autoinstall/c2/" in grub
+    assert (
+        "autoinstall ds=nocloud-net\\;s=http://10.20.0.10:8090/autoinstall/c2/" in grub
+    )
 
 
 def test_user_data_is_valid_yaml_with_the_node_identity_and_static_network(tmp_path):
@@ -133,3 +135,15 @@ def test_mac_without_letters_needs_no_second_file():
         "letters": {"mgmt_mac": "02:AB:00:00:00:01"},
     }
     assert [holds(item=name, hostvars=nodes) for name in nodes] == [False, True]
+
+
+def test_installation_files_leave_port_80_to_the_https_entrance(tmp_path):
+    out = render(tmp_path)
+    assert "listen 10.20.0.10:8090;" in (out / "nginx.conf").read_text()
+    grub = (out / "c2.grub.cfg").read_text()
+    assert grub.count("http://10.20.0.10:8090/") == 2 and "10.20.0.10/" not in grub
+    default = next(
+        t for t in yaml.safe_load((PXE / "tasks/main.yml").read_text())
+        if "sites-enabled/default" in str(t)
+    )  # fmt: skip
+    assert default["ansible.builtin.file"]["state"] == "absent"

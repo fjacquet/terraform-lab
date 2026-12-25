@@ -42,13 +42,19 @@
     - name: Prepare the domain and install the mailbox role
       ansible.windows.win_command: "{{ exchange_media.mount_paths[0] }}Setup.exe {{ exchange_terms }} {{ item }}"
       args:
-        creates: C:\Program Files\Microsoft\Exchange Server\V15\Bin\ExSetup.exe
+        creates: C:\ProgramData\exchange-setup.done
       loop:
         - /PrepareAD /OrganizationName:{{ domain_netbios_name }}
         - /Mode:Install /Roles:Mailbox /InstallWindowsComponents
       async: 14400
       poll: 30
       notify: Restart
+
+    # Its own files appear early: only this one says that Setup ended. Without it, Setup goes on where it stopped.
+    - name: Remember that it ended
+      ansible.windows.win_copy:
+        content: ""
+        dest: C:\ProgramData\exchange-setup.done
 
     - name: Restart now if needed
       ansible.builtin.meta: flush_handlers

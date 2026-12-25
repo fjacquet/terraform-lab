@@ -33,8 +33,8 @@ the defaults. `tf/variables.tf` is the reference: it holds the exact rules of ea
 |---|---|---|
 | `demo_password` | in `tf/variables.tf` | The one password. 12 characters or more, three kinds among lower case, upper case, digits and others, without quotes, spaces, backticks, backslashes or `$ % # ;`. It cannot change once the demo is built |
 | `ssh_public_key_path` | `~/.ssh/id_ed25519.pub` | Ed25519 or RSA key for the Linux servers |
-| `dns_suffix` | `ez-lab.xyz` | Private DNS zone and Active Directory domain |
-| `public_dns_id` | none | Your own public Route 53 zone. Pages become `glpi.<demo>.ez-lab.xyz` instead of `glpi.<ip>.sslip.io` |
+| `dns_suffix` | `ez-lab.xyz` | Private DNS zone and Active Directory domain. The short name of the domain is its first part, cut at 15 characters |
+| `public_dns_id` | none | Your own public Route 53 zone. Pages become `glpi.<demo>.<zone>` instead of `glpi.<ip>.sslip.io`. Its name can differ from `dns_suffix` |
 | `letsencrypt_staging` | `false` | Test certificates, if Let's Encrypt refuses more real ones |
 | `tailscale_authkey` | empty | HPC only: reach the login server through your Tailscale network |
 | `aws_region`, `aws_profile` | `eu-west-1`, `default` | Where, and with which AWS access |

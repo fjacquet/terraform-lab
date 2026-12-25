@@ -59,9 +59,10 @@ resource "aws_instance" "this" {
 
   tags = { Name = "${var.demo}-${each.key}", Role = var.role }
 
-  # A newer vendor image or boot script must not make a later build replace a running server.
+  # A newer vendor image or boot script must not make a later build replace a running server. Nor must a server that was
+  # only stopped: it has no public address any more, and the provider would want a new one.
   lifecycle {
-    ignore_changes = [ami, user_data]
+    ignore_changes = [ami, user_data, associate_public_ip_address]
   }
 }
 

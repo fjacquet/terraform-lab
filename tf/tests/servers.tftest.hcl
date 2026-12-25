@@ -9,6 +9,9 @@ mock_provider "aws" {
       efa_supported            = false
     }
   }
+  mock_data "aws_route53_zone" {
+    defaults = { name = "ez-lab.xyz" }
+  }
 }
 
 # No file is written, even by an apply.

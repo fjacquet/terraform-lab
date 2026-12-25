@@ -16,7 +16,6 @@ SETTINGS = {
     "installers": [],
     "installers_bucket": "vendor-files",
     "aws_profile": "lab",
-    "demo_password": "NotS0S3cr3t!",
 }
 OUTPUTS = {
     "playbooks": ["playbooks/guacamole.yml", "playbooks/dc.yml"],
@@ -326,17 +325,8 @@ def test_the_workspace_reaches_the_command(tmp_path):
     assert cli.capture(step).strip() == "acme"
 
 
-def test_password_cannot_change_while_the_demo_exists(repo, capsys):
-    """Windows servers get theirs at their first start only."""
-    folder = repo.path / "ansible/inventory/aws"
-    folder.mkdir(parents=True)
-    (folder / "acme.yml").write_text(
-        json.dumps({"all": {"vars": {"demo_password": "An0therOne!!"}}})
-    )
-    assert cli.main(["build", "acme"]) == 2
-    assert "demo_password" in capsys.readouterr().err
-    assert not any("apply" in line for line in repo.ran)
-    (folder / "acme.yml").write_text(
-        json.dumps({"all": {"vars": {"demo_password": "NotS0S3cr3t!"}}})
-    )
-    assert cli.main(["build", "acme"]) == 0
+def test_relative_vault_file_is_found_from_the_folder_of_ansible(repo, monkeypatch):
+    monkeypatch.chdir(repo.path)
+    (repo.path / "secret").touch()
+    assert cli.main(["build", "physical", "--vault-password-file", "secret"]) == 0
+    assert f"--vault-password-file {repo.path.resolve()}/secret" in repo.ran[-1]

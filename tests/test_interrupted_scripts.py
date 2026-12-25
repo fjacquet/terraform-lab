@@ -119,3 +119,34 @@ def test_next_build_finishes_the_work(tmp_path, playbook, broken):
     assert not third["failed"]
     # New-SPAlternateURL: its stand-in never remembers.
     assert set(third["calls"]) <= {"New-SPAlternateURL"}
+
+
+@pytest.mark.parametrize(
+    ("members", "expected"),
+    [
+        ([], ["create sofs-0 sofs-1 sofs-2"]),
+        (["sofs-0", "sofs-1"], ["add sofs-2"]),
+        (["sofs-0", "sofs-1", "sofs-2"], []),
+    ],
+)
+def test_new_servers_join_the_cluster(members, expected):
+    script = script_of("sofs", "New-Cluster")
+    present = ", ".join(f"'{name}'" for name in members)
+    harness = f"""
+      $ErrorActionPreference = 'Stop'
+      $members = @({present}) ; $did = [Collections.Generic.List[string]]::new()
+      function Get-Service {{ [pscustomobject]@{{ Status = $(if ($members) {{ 'Running' }} else {{ 'Stopped' }}) }} }}
+      function Get-ClusterNode {{ $members | ForEach-Object {{ [pscustomobject]@{{ Name = $_ }} }} }}
+      function New-Cluster {{ param($Name, $Node, [switch]$NoStorage, $AdministrativeAccessPoint, $ManagementPointNetworkType)
+        $did.Add("create $Node") }}
+      function Add-ClusterNode {{ param($Name, [switch]$NoStorage) $did.Add("add $Name") }}
+      $Ansible = [pscustomobject]@{{ Changed = $false }}
+      & {{ {script} }} -Nodes 'sofs-0', 'sofs-1', 'sofs-2'
+      ConvertTo-Json @{{ did = @($did); changed = [bool]$Ansible.Changed }}"""
+    done = subprocess.run(
+        ["pwsh", "-NoProfile", "-Command", harness],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(done.stdout) == {"did": expected, "changed": bool(expected)}
