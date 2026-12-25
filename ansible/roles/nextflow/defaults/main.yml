@@ -1,0 +1,4 @@
+---
+# Writes to /shared as root (AWS, no root squash). Physical: false, PowerScale squashes root: the files are then
+# written by the connecting user (inventory).
+nextflow_shared_become: true

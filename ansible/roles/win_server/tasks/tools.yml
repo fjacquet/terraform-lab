@@ -1,0 +1,50 @@
+# Microsoft drops features between versions: install those that exist, and name the others.
+- name: Look for the features
+  ansible.windows.win_powershell:
+    script: |
+      param([string[]]$Wanted)
+      $Ansible.Changed = $false
+      $Ansible.Result = @((Get-WindowsFeature -Name $Wanted).Name)
+    parameters:
+      Wanted: "{{ win_server_features }}"
+  register: win_server_found
+
+- name: Name the features this version does not have
+  ansible.builtin.debug:
+    msg: "Not in this version of Windows: {{ win_server_missing | join(', ') }}"
+  when: win_server_missing | length > 0
+  vars:
+    win_server_missing: "{{ win_server_features | map('lower') | difference(win_server_found.result | map('lower')) }}"
+
+- name: Install the features
+  ansible.windows.win_feature:
+    name: "{{ win_server_found.result }}"
+    include_sub_features: true
+    include_management_tools: true
+  register: win_server_feature
+
+- name: Restart for the features
+  ansible.windows.win_reboot:
+  when: win_server_feature.reboot_required
+
+# Comfort only: a package that fails must not stop a demo.
+- name: Install the packages
+  chocolatey.chocolatey.win_chocolatey:
+    name: "{{ item }}"
+  loop: "{{ win_server_packages }}"
+  register: win_server_package
+  failed_when: false
+
+- name: Name the packages that failed
+  ansible.builtin.debug:
+    msg: "Not installed: {{ win_server_failed | join(', ') }}"
+  when: win_server_failed | length > 0
+  vars:
+    win_server_failed: "{{ win_server_package.results | rejectattr('rc', 'in', [0, 1641, 3010]) | map(attribute='item') | list }}"
+
+- name: Install the PowerShell modules
+  community.windows.win_psmodule:
+    name: "{{ item }}"
+    skip_publisher_check: true
+    accept_license: true
+  loop: "{{ win_server_modules }}"

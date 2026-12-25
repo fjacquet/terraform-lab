@@ -1,0 +1,69 @@
+- name: Exchange Server
+  hosts: exchange
+  gather_facts: false
+  become: true
+  vars:
+    installers_role: exchange
+    exchange_terms: /IAcceptExchangeServerLicenseTerms_DiagnosticDataOFF
+  roles:
+    - installers
+    - role: win_features
+      vars:
+        win_features_wanted: [Web-Server, Server-Media-Foundation]
+  handlers:
+    - name: Restart
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+  tasks:
+    # Setup checks for the URL rewriting of IIS before it starts.
+    - name: Libraries it needs
+      chocolatey.chocolatey.win_chocolatey:
+        name: [vcredist2013, vcredist140, urlrewrite]
+
+    - name: Open the image
+      community.windows.win_disk_image:
+        image_path: C:\installers\{{ installers_files.exchange | basename }}
+      register: exchange_media
+
+    # The first release needs this library, later ones do not bring it any more.
+    - name: Look for the communications library
+      ansible.windows.win_stat:
+        path: "{{ exchange_media.mount_paths[0] }}UCMARedist\\Setup.exe"
+      register: exchange_library
+
+    - name: Install it
+      when: exchange_library.stat.exists
+      ansible.windows.win_package:
+        path: "{{ exchange_media.mount_paths[0] }}UCMARedist\\Setup.exe"
+        arguments: /passive /norestart
+        creates_path: C:\Program Files\Microsoft UCMA 4.0
+        expected_return_code: [0, 3010]
+
+    - name: Prepare the domain and install the mailbox role
+      ansible.windows.win_command: "{{ exchange_media.mount_paths[0] }}Setup.exe {{ exchange_terms }} {{ item }}"
+      args:
+        creates: C:\ProgramData\exchange-setup.done
+      loop:
+        - /PrepareAD /OrganizationName:{{ domain_netbios_name }}
+        - /Mode:Install /Roles:Mailbox /InstallWindowsComponents
+      async: 14400
+      poll: 30
+      notify: Restart
+
+    # Its own files appear early: only this one says that Setup ended. Without it, Setup goes on where it stopped.
+    - name: Remember that it ended
+      ansible.windows.win_copy:
+        content: ""
+        dest: C:\ProgramData\exchange-setup.done
+
+    - name: Restart now if needed
+      ansible.builtin.meta: flush_handlers
+
+    - name: The mail web page answers
+      ansible.windows.win_uri:
+        url: https://localhost/owa/healthcheck.htm
+        validate_certs: false
+      register: exchange_page
+      until: exchange_page is succeeded
+      retries: 40
+      delay: 15

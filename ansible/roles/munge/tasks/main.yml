@@ -1,0 +1,50 @@
+# munge user/group already exist (base) with fixed IDs
+- name: Install munge
+  ansible.builtin.apt:
+    name: munge
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Key made once on the login; creates: keeps it stable across reruns
+- name: Generate munge key on login
+  ansible.builtin.command:
+    cmd: mungekey --create
+    creates: /etc/munge/munge.key
+  become: true
+  when: inventory_hostname in groups['login']
+
+# become_user: munge fails: it cannot write the ubuntu-owned remote_tmp
+- name: Give the munge key to munge
+  ansible.builtin.file:
+    path: /etc/munge/munge.key
+    owner: munge
+    group: munge
+    mode: "0400"
+  when: inventory_hostname in groups['login']
+
+# Linear strategy: every host finishes the task above before this one starts
+- name: Read munge key from login
+  ansible.builtin.slurp:
+    src: /etc/munge/munge.key
+  delegate_to: "{{ groups['login'][0] }}"
+  run_once: true
+  register: munge_key
+  no_log: true
+
+- name: Install the same munge key on compute
+  ansible.builtin.copy:
+    content: "{{ munge_key.content | b64decode }}"
+    dest: /etc/munge/munge.key
+    owner: munge
+    group: munge
+    mode: "0400"
+  when: inventory_hostname in groups['compute']
+  no_log: true
+  notify: Restart munge
+
+- name: Start and enable munge
+  ansible.builtin.service:
+    name: munge
+    state: started
+    enabled: true

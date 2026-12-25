@@ -1,0 +1,25 @@
+- name: Redis
+  hosts: redis
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../../versions.yaml
+  vars:
+    container_apps_list:
+      - name: redis
+        image: docker.io/library/redis:{{ products.redis.version }}
+        ports: ["6379:6379"]
+        env:
+          REDISCLI_AUTH: "{{ demo_password }}"
+        volumes: ["redis:/data"]
+        command: redis-server --appendonly yes --requirepass {{ demo_password }}
+  roles:
+    - container_apps
+  post_tasks:
+    - name: It answers with the demo password
+      ansible.builtin.command: podman exec redis redis-cli ping
+      register: redis_ping
+      changed_when: false
+      until: redis_ping.stdout == 'PONG'
+      retries: 30
+      delay: 5

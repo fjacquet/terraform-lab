@@ -1,0 +1,42 @@
+# Containers as systemd services, on one network where they find each other by name (aardvark-dns).
+- name: Install Podman
+  ansible.builtin.apt:
+    name: [podman, aardvark-dns]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Folder of the units
+  ansible.builtin.file:
+    path: /etc/containers/systemd
+    state: directory
+    mode: "0755"
+
+- name: Network
+  ansible.builtin.copy:
+    content: "[Network]\n"
+    dest: /etc/containers/systemd/apps.network
+    mode: "0644"
+  notify: Restart the applications
+
+- name: Containers
+  ansible.builtin.template:
+    src: container.j2
+    dest: "/etc/containers/systemd/{{ item.name }}.container"
+    mode: "0600" # holds passwords
+  loop: "{{ container_apps_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Restart the applications
+
+- name: Start now rather than at the end of the play
+  ansible.builtin.meta: flush_handlers
+
+# After a first start that failed, nothing changes in the next build and the handler stays silent.
+- name: They all run
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}"
+    state: started
+    daemon_reload: true
+  loop: "{{ container_apps_list }}"
+  loop_control:
+    label: "{{ item.name }}"

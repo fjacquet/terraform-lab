@@ -1,0 +1,30 @@
+# Development mode: unlocked at once, everything in memory. The root token is the demo password.
+- name: Vault
+  hosts: vault
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../../versions.yaml
+  vars:
+    container_apps_list:
+      - name: vault
+        image: docker.io/hashicorp/vault:{{ products.vault.version }}
+        ports: ["8200:8200"]
+        env:
+          SKIP_SETCAP: "true"
+          VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+          VAULT_DEV_ROOT_TOKEN_ID: "{{ demo_password }}"
+        command: server -dev
+  roles:
+    - container_apps
+  post_tasks:
+    - name: The demo password opens it
+      ansible.builtin.uri:
+        url: http://localhost:8200/v1/auth/token/lookup-self
+        headers:
+          X-Vault-Token: "{{ demo_password }}"
+      register: vault_answer
+      until: vault_answer.status == 200
+      retries: 30
+      delay: 5
+      no_log: true

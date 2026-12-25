@@ -1,0 +1,12 @@
+---
+# One /shared, identical on every node (login included), from PowerScale over NFS (v3) over RDMA with the standard
+# Linux client (never the Dell multipath driver). Options from the Dell examples: vers=3,proto=rdma,port=20049.
+nfs_rdma_mount_point: /shared
+nfs_rdma_port: 20049
+nfs_rdma_rsize: 1048576
+nfs_rdma_wsize: 1048576
+# hard vs soft and the lock behaviour (NLM goes over TCP/UDP) are to validate on the bench.
+nfs_rdma_extra_opts: hard,noatime,_netdev,nofail
+# No nconnect to start with: it opens N connections on the same rail and OneFS support over RDMA is unknown.
+# nfs_rdma_slot_table_entries: 256   # sunrpc.rdma_slot_table_entries: unsourced value, left to the kernel default.
+# nfs_rdma_server and nfs_export have no meaningful default: they come from the inventory.

@@ -1,0 +1,36 @@
+---
+# Back-end OneFS: plain Ethernet. No PFC, ECN or RoCE QoS must be taken over from the front switches, and
+# this role never touches them. Two independent switches (one rail each), no link between them.
+- name: Snapshot before the change
+  ansible.builtin.include_role:
+    name: sonic_common
+    tasks_from: snapshot
+  when: sonic_back_apply | bool
+
+- name: Back-end VLAN
+  dellemc.enterprise_sonic.sonic_vlans:
+    config:
+      - vlan_id: "{{ sonic_back_vlan_id | int }}"
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_back_apply | bool) }}"
+  register: sonic_back_vlans
+
+- name: Ports (description, MTU, enabled)
+  dellemc.enterprise_sonic.sonic_interfaces:
+    config: "{{ sonic_back_ports[inventory_hostname] | map('ansible.builtin.combine', {'mtu': sonic_back_mtu, 'enabled': true}) | list }}"
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_back_apply | bool) }}"
+  register: sonic_back_ifaces
+
+- name: Access ports on the back-end VLAN
+  dellemc.enterprise_sonic.sonic_l2_interfaces:
+    config: >-
+      {{ sonic_back_ports[inventory_hostname] | map(attribute='name') | map('community.general.dict_kv', 'name')
+      | map('ansible.builtin.combine', {'access': {'vlan': sonic_back_vlan_id | int}}) | list }}
+    state: merged
+  check_mode: "{{ ansible_check_mode or not (sonic_back_apply | bool) }}"
+  register: sonic_back_l2
+
+- name: Commands sent, or that would be sent when sonic_back_apply is false
+  ansible.builtin.debug:
+    msg: "{{ [sonic_back_vlans, sonic_back_ifaces, sonic_back_l2] | map(attribute='commands', default=[]) | flatten }}"

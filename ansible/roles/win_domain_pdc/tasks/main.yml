@@ -1,0 +1,53 @@
+- name: Create the forest
+  microsoft.ad.domain:
+    dns_domain_name: "{{ dns_suffix }}"
+    domain_netbios_name: "{{ domain_netbios_name }}"
+    safe_mode_password: "{{ demo_password }}"
+    install_dns: true
+    reboot: true
+    reboot_timeout: 1800
+
+- name: Wait for Active Directory, then turn its recycle bin on
+  ansible.windows.win_powershell:
+    script: |
+      $bin = Get-ADOptionalFeature -Filter 'Name -eq "Recycle Bin Feature"'
+      $Ansible.Changed = -not $bin.EnabledScopes
+      if ($Ansible.Changed) {
+        Enable-ADOptionalFeature $bin -Scope ForestOrConfigurationSet -Target (Get-ADForest).Name -Confirm:$false
+      }
+    error_action: stop
+  become: true
+  register: win_domain_pdc_bin
+  until: win_domain_pdc_bin is succeeded
+  retries: 30
+  delay: 20
+
+# The domain hides the private zone of AWS, which has the same name: repeat its other servers here.
+- name: Names of the servers outside the domain
+  ansible.windows.win_dns_record:
+    zone: "{{ dns_suffix }}"
+    name: "{{ item.0 }}"
+    type: A
+    value: "{{ item.1 }}"
+  loop: "{{ win_domain_pdc_names }}"
+  loop_control:
+    label: "{{ item.0 }}"
+  vars:
+    win_domain_pdc_names: >-
+      {%- set names = [] -%}
+      {%- for host in groups['all'] -%}
+      {%- for name in ([] if host in groups['domain'] else [host]) + hostvars[host].aliases -%}
+      {%- set _ = names.append([name, hostvars[host].private_ip]) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ names }}
+
+# Schema only. No policy: Windows LAPS gives every server its own random password, a demo has one.
+- name: Prepare the domain for Windows LAPS
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      $schema = (Get-ADRootDSE).schemaNamingContext
+      $Ansible.Changed = -not (Get-ADObject -SearchBase $schema -Filter 'name -eq "ms-LAPS-Password"')
+      if ($Ansible.Changed) { Update-LapsADSchema -Confirm:$false }
+  become: true # only the administrator of the domain can change its schema

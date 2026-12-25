@@ -1,9 +1,0 @@
----
-- hosts: tag_type_mgmt
-  become: no
-  gather_facts: no
-
-  tasks:
-  - name: install Chocolatey Server with the defaults
-    include_role:
-      name: win_chocolatey_server

@@ -1,0 +1,51 @@
+# installers_role: which entry of `installers` to download, a role or a client such as nbu-linux. Our own AWS access signs a link valid for one hour, so
+# the servers need no access to S3 of their own.
+- name: Region of the bucket
+  ansible.builtin.command:
+    argv: [aws, --profile, "{{ aws_profile }}", s3api, head-bucket, --bucket, "{{ installers_bucket }}", --query, BucketRegion, --output, text]
+  delegate_to: localhost
+  become: false
+  register: installers_region
+  changed_when: false
+
+- name: Link to the file
+  ansible.builtin.command:
+    argv:
+      - aws
+      - --profile
+      - "{{ aws_profile }}"
+      - --region
+      - "{{ installers_region.stdout }}"
+      - s3
+      - presign
+      - s3://{{ installers_bucket }}/{{ installers_files[installers_role] }}
+  delegate_to: localhost
+  become: false
+  register: installers_link
+  changed_when: false
+  no_log: true
+
+# Never asked again when present: the link only allows a download, not the comparison Ansible would start with.
+- name: Is it already on this Windows server
+  ansible.windows.win_stat:
+    path: C:\installers\{{ installers_files[installers_role] | basename }}
+  register: installers_present
+  when: "'windows' in group_names"
+
+- name: Download it on Windows
+  ansible.windows.win_get_url:
+    url: "{{ installers_link.stdout }}"
+    dest: C:\installers\{{ installers_files[installers_role] | basename }}
+    timeout: 3600
+  when: "'windows' in group_names and not installers_present.stat.exists"
+  no_log: true
+
+- name: Download it on Linux
+  ansible.builtin.get_url:
+    url: "{{ installers_link.stdout }}"
+    dest: /var/tmp/{{ installers_files[installers_role] | basename }}
+    mode: "0600"
+    force: false
+    timeout: 3600
+  when: "'linux' in group_names"
+  no_log: true

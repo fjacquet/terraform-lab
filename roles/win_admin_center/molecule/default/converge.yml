@@ -1,7 +1,0 @@
----
-- name: Converge
-  hosts: all
-  tasks:
-    - name: "Include win-wac"
-      include_role:
-        name: "win-wac"

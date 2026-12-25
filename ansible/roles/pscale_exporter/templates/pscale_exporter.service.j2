@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Dell PowerScale (OneFS) Prometheus exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pscale
+Group=pscale
+EnvironmentFile=/etc/pscale_exporter/pscale.env
+ExecStart=/usr/local/bin/pscale_exporter --config /etc/pscale_exporter/config.yaml
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/log/pscale_exporter
+
+[Install]
+WantedBy=multi-user.target

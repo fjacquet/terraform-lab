@@ -1,0 +1,7 @@
+---
+# false = every task runs in check mode: the switch is read, the commands to send are shown, nothing is pushed.
+sonic_mgmt_apply: false
+# sonic_mgmt_vlan_id: 100
+sonic_mgmt_vlan_description: OOB and PXE
+# sonic_mgmt_access_ports: []   # list of { port, desc }
+sonic_mgmt_mtu: 1500

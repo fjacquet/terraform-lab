@@ -1,0 +1,16 @@
+{{ ansible_managed | comment }}
+# No DHCP, no router advertisement and no link-local address on the rails: netplan merges files in lexical order and a
+# cloud-init file for the same interface would otherwise keep a DHCP address or add a default route.
+network:
+  version: 2
+  ethernets:
+{% for nic in nics %}
+    {{ nic.iface }}:
+      dhcp4: false
+      dhcp6: false
+      accept-ra: false
+      link-local: []
+      optional: true
+      mtu: {{ hpc_mtu }}
+      addresses: [{{ nic.address }}]
+{% endfor %}

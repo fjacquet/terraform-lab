@@ -1,0 +1,4 @@
+- name: Ask the first domain controller for names
+  ansible.windows.win_dns_client:
+    adapter_names: "*"
+    dns_servers: "{{ hostvars[groups['dc'][0]].private_ip }}"

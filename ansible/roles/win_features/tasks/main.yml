@@ -1,0 +1,11 @@
+# win_features_wanted: names as Get-WindowsFeature shows them.
+- name: Install the features
+  ansible.windows.win_feature:
+    name: "{{ win_features_wanted }}"
+    include_sub_features: true
+    include_management_tools: true
+  register: win_features_result
+
+- name: Restart if they ask for it
+  ansible.windows.win_reboot:
+  when: win_features_result.reboot_required

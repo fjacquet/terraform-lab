@@ -1,0 +1,6 @@
+---
+idrac_exporter_version: "1.3.3"
+idrac_exporter_listen: 127.0.0.1
+idrac_exporter_port: 9348
+# BMC calls are slow: generous timeout (the exporter's default sample uses 10 s), kept under the 55 s scrape_timeout of the idrac job.
+idrac_exporter_timeout: 50

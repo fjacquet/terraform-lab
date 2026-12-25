@@ -1,0 +1,34 @@
+---
+# Read-only checks through the OneFS API (dellemc.powerscale), as a non-root account with read privileges.
+# One request per cluster: the F710 nodes share one API, any node answers.
+- name: Read the OneFS state
+  dellemc.powerscale.info:
+    onefs_host: "{{ ansible_host }}"
+    port_no: "{{ onefs_check_port }}"
+    verify_ssl: "{{ onefs_check_verify_ssl }}"
+    api_user: "{{ onefs_api_user }}"
+    api_password: "{{ onefs_api_password }}"
+    gather_subset:
+      - attributes
+      - nfs_global_settings
+      - network_interfaces
+  register: onefs_check_info
+  changed_when: false
+  run_once: true
+  delegate_to: localhost
+
+# Key names come from the module source; the RDMA key may be nfsv3_rdma_enabled or nfs_rdma_enabled by OneFS release.
+- name: NFS RDMA is enabled and the interfaces carry the RoCE flag
+  ansible.builtin.assert:
+    that:
+      - onefs_check_info.NfsGlobalSettings.nfsv3_rdma_enabled | default(onefs_check_info.NfsGlobalSettings.nfs_rdma_enabled | default(false))
+      - onefs_check_info.NetworkInterfaces | selectattr('flags', 'contains', 'SUPPORTS_RDMA_RRoCE') | list | length > 0
+    fail_msg: "NFS RDMA is not enabled globally, or no front-end interface carries SUPPORTS_RDMA_RRoCE."
+    success_msg: "OneFS {{ onefs_check_info.Attributes.Config.onefs_version.version }}: NFS RDMA active, RoCE interfaces present."
+  run_once: true
+
+- name: Remind to check the front-end MTU and the root squash by hand
+  ansible.builtin.debug:
+    msg: >-
+      Check {{ hpc_mtu }} on the front-end subnets and the root squash of the export {{ nfs_export }}: not asserted here.
+  run_once: true

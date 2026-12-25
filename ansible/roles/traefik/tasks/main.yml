@@ -1,0 +1,99 @@
+---
+- name: A public name is needed for the certificate
+  ansible.builtin.assert:
+    that: traefik_pages | map(attribute='host') | select | length == traefik_pages | length
+    fail_msg: "a page has no public name (AWS: generated inventory; physical: traefik_domain in group_vars)"
+    quiet: true
+
+- name: Traefik system user
+  ansible.builtin.user:
+    name: traefik
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Traefik configuration directory
+  ansible.builtin.file:
+    path: /etc/traefik
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# acme.json holds the account key and the certificate keys.
+- name: Traefik state directory
+  ansible.builtin.file:
+    path: /var/lib/traefik
+    state: directory
+    owner: traefik
+    group: traefik
+    mode: "0700"
+
+- name: Release directory
+  ansible.builtin.file:
+    path: "/opt/traefik/{{ traefik_version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The checksum file comes from the same release as the archive: it proves the transfer, not the origin.
+- name: Download the Traefik release
+  ansible.builtin.get_url:
+    url: "https://github.com/traefik/traefik/releases/download/v{{ traefik_version }}/traefik_v{{ traefik_version }}_linux_amd64.tar.gz"
+    dest: "/opt/traefik/{{ traefik_version }}/traefik.tar.gz"
+    checksum: "sha256:https://github.com/traefik/traefik/releases/download/v{{ traefik_version }}/traefik_v{{ traefik_version }}_checksums.txt"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Unpack the Traefik release
+  ansible.builtin.unarchive:
+    src: "/opt/traefik/{{ traefik_version }}/traefik.tar.gz"
+    dest: "/opt/traefik/{{ traefik_version }}"
+    remote_src: true
+    creates: "/opt/traefik/{{ traefik_version }}/traefik"
+
+- name: Traefik binary
+  ansible.builtin.file:
+    src: "/opt/traefik/{{ traefik_version }}/traefik"
+    dest: /usr/local/bin/traefik
+    state: link
+  notify: Restart traefik
+
+- name: Traefik static configuration
+  ansible.builtin.template:
+    src: traefik.yml.j2
+    dest: /etc/traefik/traefik.yml
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Restart traefik
+
+# Traefik reloads this file by itself (file provider watch): no restart.
+- name: Traefik dynamic configuration
+  ansible.builtin.template:
+    src: dynamic.yml.j2
+    dest: /etc/traefik/dynamic.yml
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+
+- name: Traefik systemd unit
+  ansible.builtin.template:
+    src: traefik.service.j2
+    dest: /etc/systemd/system/traefik.service
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Restart traefik
+
+- name: Traefik enabled and running
+  ansible.builtin.systemd:
+    name: traefik
+    enabled: true
+    state: started
+    daemon_reload: true

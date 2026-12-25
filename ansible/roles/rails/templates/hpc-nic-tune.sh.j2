@@ -1,0 +1,56 @@
+#!/bin/bash
+{{ ansible_managed | comment }}
+# NIC tuning, RoCE QoS and IRQ affinity.
+# The mlnx_qos syntax is documented (DOCA Ethernet QoS); the DSCP/priority values and the traffic class
+# are NOT confirmed by a vendor source: check them on a pilot node (mlnx_qos -i <if>, rx_prio3_pause, np_cnp_sent).
+set -u
+failures=0
+log() { logger -t hpc-nic-tune "$*"; echo "hpc-nic-tune: $*"; }
+try() { "$@" || { log "FAILED: $*"; failures=$((failures + 1)); }; }
+
+# ethtool -g prints the preset maximum first, then the current values: keep the minimum of the wish and the maximum.
+ring_max() {
+  ethtool -g "$1" 2>/dev/null | awk -v key="$2" '/Pre-set maximums/ {m=1} m && $1 == key ":" {print $2; exit}'
+}
+bound() {
+  local max; max=$(ring_max "$1" "$2")
+  if [ -n "$max" ] && [ "$max" -lt {{ rails_ring_size }} ]; then echo "$max"; else echo {{ rails_ring_size }}; fi
+}
+
+{% for nic in nics %}
+# --- {{ nic.name }} : {{ nic.iface }} (NUMA {{ nic.numa }}) ---
+iface="{{ nic.iface }}"
+try ethtool -G "$iface" rx "$(bound "$iface" RX)" tx "$(bound "$iface" TX)"
+try ethtool -L "$iface" combined {{ nic_queues }}
+try ethtool -C "$iface" adaptive-rx on adaptive-tx on
+if command -v set_irq_affinity_cpulist.sh >/dev/null 2>&1; then
+  try set_irq_affinity_cpulist.sh {{ nic.irq_cpus }} "$iface"
+else
+  log "set_irq_affinity_cpulist.sh not found (DOCA not installed or not rebooted): IRQ affinity not set"
+fi
+{% if nic.rdma | bool %}
+try mlnx_qos -i "$iface" --trust dscp --pfc {{ pfc_mask }}
+try mlnx_qos -i "$iface" --dscp2prio set,{{ dscp_nfs }},{{ prio_nfs }}
+try mlnx_qos -i "$iface" --dscp2prio set,{{ dscp_mpi }},{{ prio_mpi }}
+try mlnx_qos -i "$iface" --dscp2prio set,{{ dscp_cnp }},{{ prio_cnp }}
+# ECN: without these switches "DSCP + ECN" is cosmetic. Path from the DOCA ECN page.
+for prio in {{ prio_nfs }} {{ prio_mpi }}; do
+  for side in roce_np roce_rp; do
+    f="/sys/class/net/$iface/ecn/$side/enable/$prio"
+    if [ -w "$f" ]; then log "$f was $(cat "$f")"; try sh -c "echo 1 > '$f'"; else log "$f not writable"; fi
+  done
+done
+# Default RoCE ToS of the RDMA device (NFS: DSCP {{ dscp_nfs }} + ECN = {{ nfs_traffic_class }}) through the
+# kernel configfs (rdma_cm default_roce_tos, values 0-255), the mechanism documented by the kernel.
+cm="/sys/kernel/config/rdma_cm/{{ nic.rdma_dev }}"
+mkdir -p "$cm" 2>/dev/null
+if [ -w "$cm/ports/1/default_roce_tos" ]; then
+  try sh -c "echo {{ nfs_traffic_class }} > '$cm/ports/1/default_roce_tos'"
+else
+  log "$cm/ports/1/default_roce_tos not available (configfs not mounted or rdma_cm not loaded)"
+fi
+{% endif %}
+
+{% endfor %}
+[ "$failures" -eq 0 ] || { log "$failures command(s) failed"; exit 1; }
+exit 0

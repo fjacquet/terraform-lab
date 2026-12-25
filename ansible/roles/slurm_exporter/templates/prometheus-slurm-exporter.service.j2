@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Prometheus Slurm exporter
+After=slurmctld.service
+Wants=slurmctld.service
+
+[Service]
+User=slurm-exp
+Group=slurm-exp
+# -slurm.cli-fallback: own command-line format, not Slurm's --json output (it is the default of 1.8.0; kept explicit).
+# -slurm.collect-diags: sdiag statistics (slurm_diag_*, slurm_rpc_*), which the dashboard reads; sdiag needs no slurmdbd.
+# The limits collector (sacctmgr, needs slurmdbd, absent: ADR 0004) is off by default and stays off.
+ExecStart=/usr/bin/prometheus-slurm-exporter -web.listen-address={{ slurm_exporter_listen }} -slurm.cli-fallback -slurm.collect-diags
+Environment=PATH=/usr/bin:/bin
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

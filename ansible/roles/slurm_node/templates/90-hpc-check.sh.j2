@@ -1,0 +1,12 @@
+#!/bin/bash
+{{ ansible_managed | comment }}
+# Slurm Prolog: a non-zero exit already drains the node and requeues the job
+# (held unless SchedulerParameters=nohold_on_prolog_fail). scontrol is only here to record the reason.
+# Recovery: scontrol update nodename=<node> state=resume
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+if ! out=$(timeout 30 {{ slurm_node_check_script }} 2>&1); then
+  scontrol update nodename="${SLURMD_NODENAME:-$(hostname -s)}" state=drain \
+    reason="hpc-node-check: $(echo "$out" | head -n1)" >/dev/null 2>&1
+  exit 1
+fi
+exit 0

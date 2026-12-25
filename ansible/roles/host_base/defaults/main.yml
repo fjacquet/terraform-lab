@@ -1,0 +1,23 @@
+---
+# Gel du noyau : liste dérivée de doca_package (voir tasks) ; procédure de mise à jour dans docs/reference.md.
+host_base_kernel_hold: true
+host_base_packages:
+  - numactl
+  - hwloc
+  - ethtool
+  - pciutils
+  - nfs-common
+  - fio
+  - iperf3
+  - linux-tools-common
+# Valeurs non justifiées par une doc fournisseur (audit H6) : réservées au login (NFS/TCP),
+# à valider avant production.
+host_base_sysctl_login:
+  net.core.rmem_max: 268435456
+  net.core.wmem_max: 268435456
+  net.ipv4.tcp_rmem: "4096 131072 134217728"
+  net.ipv4.tcp_wmem: "4096 131072 134217728"
+  net.core.netdev_max_backlog: 250000
+host_base_sysctl_all:
+  vm.dirty_background_ratio: 5
+  vm.dirty_ratio: 20

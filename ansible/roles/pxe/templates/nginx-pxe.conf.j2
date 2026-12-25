@@ -1,0 +1,6 @@
+{{ ansible_managed | comment }}
+server {
+    listen {{ __pxe_server_ip }}:{{ pxe_http_port }};
+    root {{ pxe_http_root }};
+    autoindex off;
+}

@@ -1,0 +1,62 @@
+---
+# ConnectX-7 uses DOCA-OFED on Ubuntu 26.04 (MLNX_OFED stops at the CX7 generation).
+# Source: https://ubuntu.com/server/docs/how-to/networking/install-doca-ofed/
+# (PPA, metapackage per kernel flavor, reboot).
+- name: Add the DOCA stable PPA
+  ansible.builtin.apt_repository:
+    repo: "{{ doca_ppa }}"
+    state: present
+    update_cache: true
+
+# A new install leaves the archive modules loaded until a reboot: the handler leaves a marker that survives this run.
+- name: Install the DOCA-OFED metapackage
+  ansible.builtin.apt:
+    name: "{{ doca_package }}"
+    state: present
+    cache_valid_time: 3600
+  notify: Flag the DOCA reboot
+
+# modprobe is left to the reboot: before it the loaded modules may be the archive ones, not OFED's.
+- name: Load the RDMA connection manager at boot (the NFS RDMA module is loaded by nfs_rdma)
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/hpc-rdma.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      rdma_cm
+
+- name: Is mlxfwmanager available
+  ansible.builtin.command: which mlxfwmanager
+  register: doca_mlxfw
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read the firmware version of every ConnectX-7
+  ansible.builtin.shell: |
+    set -o pipefail
+    mlxfwmanager --query 2>/dev/null | awk '/FW /{print $2}'
+  args:
+    executable: /bin/bash
+  register: doca_cx7_fw_found
+  changed_when: false
+  check_mode: false
+  when: doca_mlxfw.rc == 0
+
+- name: Show the firmware versions
+  ansible.builtin.debug:
+    msg: >-
+      CX7 firmware: {{ doca_cx7_fw_found.stdout_lines | default(['mlxfwmanager not found']) }}
+      (expected {{ doca_cx7_fw_expected }})
+
+- name: Check the firmware version of every card (only if doca_cx7_fw_enforce)
+  ansible.builtin.assert:
+    that:
+      - doca_cx7_fw_found.stdout_lines | default([]) | length > 0
+      - doca_cx7_fw_found.stdout_lines | unique == [doca_cx7_fw_expected]
+    fail_msg: >-
+      CX7 firmware {{ doca_cx7_fw_found.stdout_lines | default([]) }} differs from {{ doca_cx7_fw_expected }}
+      (or mlxfwmanager is missing). Dell OEM cards: update from the PowerEdge catalog (iDRAC, OME or DSU).
+    quiet: true
+  when: doca_cx7_fw_enforce | bool

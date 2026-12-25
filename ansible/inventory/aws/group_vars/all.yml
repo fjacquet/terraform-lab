@@ -1,0 +1,11 @@
+# Servers on AWS: the generated inventory gives generic values, this file gives them the names the roles use.
+cluster_cidr: "{{ subnet_cidr }}"
+slurm_cpus: "{{ hostvars[groups['compute'][0]].vcpus }}"
+slurm_threads_per_core: "{{ hostvars[groups['compute'][0]].threads }}"
+# 5 % below the AWS figure: slurmd detects less (16384 MiB announced, 15614 seen) and marks a node INVALID otherwise.
+slurm_real_memory: "{{ (hostvars[groups['compute'][0]].memory_mb * 0.95) | int }}"
+aws_efa: "{{ hostvars[groups['compute'][0]].efa }}"
+# Public name of the login: sslip.io answers <ip-with-dashes>.sslip.io with that address, no DNS to manage.
+traefik_domain: "{{ hostvars['login'].ansible_host | replace('.', '-') }}.sslip.io"
+# One password for the whole demo, Grafana included.
+vault_grafana_admin_password: "{{ demo_password }}"

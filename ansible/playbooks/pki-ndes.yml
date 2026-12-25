@@ -1,0 +1,50 @@
+- name: Certificates for network devices
+  hosts: pki_ndes
+  gather_facts: false
+  become: true
+  vars:
+    pki_ndes_account: svc-ndes
+    pki_ndes_authority: "{{ groups['pki_ica'][0] }}.{{ dns_suffix }}\\{{ domain_netbios_name }}-ISSUING"
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [ADCS-Device-Enrollment]
+  tasks:
+    - name: Service account
+      microsoft.ad.user:
+        name: "{{ pki_ndes_account }}"
+        password: "{{ demo_password }}"
+        password_never_expires: true
+        update_password: when_changed
+
+    - name: Let it run web applications
+      ansible.windows.win_group_membership:
+        name: IIS_IUSRS
+        members: ["{{ domain_netbios_name }}\\{{ pki_ndes_account }}"]
+        state: present
+
+    - name: Configure the service
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Account, [string]$Password, [string]$Authority, [string]$Name)
+          $Ansible.Changed = -not (Test-Path 'HKLM:\SOFTWARE\Microsoft\Cryptography\MSCEP\CAInfo')
+          if ($Ansible.Changed) {
+            Install-AdcsNetworkDeviceEnrollmentService -ServiceAccountName $Account `
+              -ServiceAccountPassword (ConvertTo-SecureString $Password -AsPlainText -Force) `
+              -CAConfig $Authority -RAName $Name -RACountry CH -SigningKeyLength 4096 -EncryptionKeyLength 4096 -Force | Out-Null
+          }
+        parameters:
+          Account: "{{ domain_netbios_name }}\\{{ pki_ndes_account }}"
+          Password: "{{ demo_password }}"
+          Authority: "{{ pki_ndes_authority }}"
+          Name: "{{ domain_netbios_name }}-NDES"
+      no_log: true
+
+    - name: The enrollment page answers
+      ansible.windows.win_uri:
+        url: http://localhost/certsrv/mscep/mscep.dll
+      register: pki_ndes_page
+      until: pki_ndes_page is succeeded
+      retries: 12
+      delay: 10

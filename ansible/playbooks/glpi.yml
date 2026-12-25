@@ -1,0 +1,87 @@
+- name: GLPI
+  hosts: glpi
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../../versions.yaml
+  vars:
+    container_apps_list:
+      - name: glpi-db
+        image: docker.io/library/mariadb:{{ products.mariadb.version }}
+        env:
+          MARIADB_ROOT_PASSWORD: "{{ demo_password }}"
+          MARIADB_DATABASE: glpi
+          MARIADB_USER: glpi
+          MARIADB_PASSWORD: "{{ demo_password }}"
+        volumes: ["glpi-db:/var/lib/mysql"]
+      # Installs its database at the first start.
+      - name: glpi
+        image: docker.io/glpi/glpi:{{ products.glpi.version }}
+        after: [glpi-db]
+        ports: ["80:80"]
+        env:
+          GLPI_DB_HOST: glpi-db
+          GLPI_DB_PORT: "3306"
+          GLPI_DB_NAME: glpi
+          GLPI_DB_USER: glpi
+          GLPI_DB_PASSWORD: "{{ demo_password }}"
+        volumes: ["glpi:/var/glpi"]
+  roles:
+    - container_apps
+  post_tasks:
+    - name: Wait for the accounts GLPI creates
+      ansible.builtin.command: podman exec -e MYSQL_PWD glpi-db mariadb -uglpi glpi -Ne "SELECT COUNT(*) FROM glpi_users WHERE name = 'glpi'"
+      environment: &glpi_database
+        MYSQL_PWD: "{{ demo_password }}"
+      register: glpi_users
+      changed_when: false
+      until: glpi_users.rc == 0 and glpi_users.stdout | trim == '1'
+      retries: 60
+      delay: 10
+
+    - name: Is the demo password already there
+      ansible.builtin.stat:
+        path: /var/lib/glpi-password-set
+      register: glpi_password
+
+    - name: Give the default accounts the demo password
+      when: not glpi_password.stat.exists
+      block:
+        - name: Hash it the way GLPI does
+          ansible.builtin.command: podman exec -e DEMO_PASSWORD glpi php -r "echo password_hash(getenv('DEMO_PASSWORD'), PASSWORD_DEFAULT);"
+          environment:
+            DEMO_PASSWORD: "{{ demo_password }}"
+          register: glpi_hash
+          changed_when: false
+          no_log: true
+
+        - name: Store it
+          ansible.builtin.command:
+            argv:
+              - podman
+              - exec
+              - -e
+              - MYSQL_PWD
+              - glpi-db
+              - mariadb
+              - -uglpi
+              - glpi
+              - -e
+              - UPDATE glpi_users SET password = '{{ glpi_hash.stdout }}' WHERE name IN ('glpi', 'tech', 'normal', 'post-only')
+          environment: *glpi_database
+          changed_when: true
+          no_log: true
+
+        - name: Remember it
+          ansible.builtin.file:
+            path: /var/lib/glpi-password-set
+            state: touch
+            mode: "0600"
+
+    - name: The web page answers
+      ansible.builtin.uri:
+        url: http://localhost/
+      register: glpi_page
+      until: glpi_page.status == 200
+      retries: 30
+      delay: 5

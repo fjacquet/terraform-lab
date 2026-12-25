@@ -1,13 +1,49 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# OpenTofu and Ansible artifacts
+tf/.terraform/
+*.tfstate*
+ansible/inventory/aws/*.yml
+ansible/.known_hosts-*
+
+# Local SDD workflow notes
+.superpowers/
+
+
+# Secrets physiques chiffrés (le modèle vault.example.yml, lui, est versionné)
+ansible/vault.yml
+.hpc-vault-pass
+
+# Ansible local temp (created when a playbook is run from the repository root)
+.ansible/
+
+# Instantanés des switches avant application (sonic_common)
+backup/
+
+# Collections Ansible installées par ansible-galaxy (requirements.yml)
+ansible/collections/
+ansible/*.log
+
+# Générés par le MCP ansible-know (get_collection_manifest) dans le dossier courant : jamais versionnés
+skills/
 #  Local .terraform directories
 **/.terraform/*
-.terraform.lock.hcl
 # .tfstate files
 *.tfstate
 *.tfstate.*
 
-# .tfvars files
+# Settings files name customers: only the example is versioned
 *.tfvars
-**/bin/*
+!demos/example.tfvars
 **/secrets/*
 **/private/*
 .DS_Store
@@ -15,3 +51,6 @@ convert
 sonar-check.sh
 .cache/
 .dccache
+
+# Generated documentation site
+/site/

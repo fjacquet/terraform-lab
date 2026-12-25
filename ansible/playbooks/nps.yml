@@ -1,0 +1,32 @@
+- name: Network policy server (RADIUS)
+  hosts: nps
+  gather_facts: false
+  become: true
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [NPAS]
+  tasks:
+    - name: Let it read the dial-in settings of the domain
+      microsoft.ad.group:
+        name: RAS and IAS Servers
+        members:
+          add: ["{{ inventory_hostname }}$"]
+
+    - name: Accept RADIUS clients of the demo network
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Secret)
+          $Ansible.Changed = -not (Get-NpsRadiusClient | Where-Object Name -EQ 'demo')
+          if ($Ansible.Changed) { New-NpsRadiusClient -Name demo -Address 10.0.0.0/16 -SharedSecret $Secret | Out-Null }
+        parameters:
+          Secret: "{{ demo_password }}"
+      no_log: true
+
+    - name: The service runs
+      ansible.windows.win_service:
+        name: IAS
+        state: started
+      register: nps_service
+      failed_when: nps_service.state != 'running'

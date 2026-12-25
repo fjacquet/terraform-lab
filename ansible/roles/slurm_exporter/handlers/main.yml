@@ -1,0 +1,6 @@
+---
+- name: Restart slurm exporter
+  ansible.builtin.systemd:
+    name: prometheus-slurm-exporter
+    state: restarted
+    daemon_reload: true

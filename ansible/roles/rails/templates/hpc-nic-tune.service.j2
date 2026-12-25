@@ -1,0 +1,15 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=HPC NIC tuning (rings, channels, IRQ, RoCE QoS)
+After=network-pre.target systemd-modules-load.service
+Wants=network-pre.target
+# The QPs of an NFS over RDMA mount keep the TOS they were created with: tune before the mounts.
+Before=remote-fs-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/hpc-nic-tune.sh
+
+[Install]
+WantedBy=multi-user.target

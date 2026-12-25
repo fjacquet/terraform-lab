@@ -1,0 +1,10 @@
+#!/bin/bash
+{{ ansible_managed | comment }}
+# TaskProlog: "export VAR=value" lines are read by Slurm.
+# DATA_DIR is the shared PowerScale mount: there is one mount for every rail, not one per NUMA node.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+echo "export DATA_DIR={{ slurm_node_shared_mount }}"
+# Do not override the traffic class chosen by the user (value to validate with the UCX and DOCA docs).
+if [ -z "${UCX_IB_TRAFFIC_CLASS:-}" ]; then
+  echo "export UCX_IB_TRAFFIC_CLASS={{ mpi_ucx_traffic_class }}"
+fi

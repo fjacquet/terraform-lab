@@ -1,0 +1,8 @@
+---
+# Physical only. These paths are those written by the slurm_node role (roles/slurm_node/defaults/main.yml):
+# tests/test_slurm_render.py checks that both sides agree.
+slurm_prolog_glob: /etc/slurm/prolog.d/*
+slurm_task_prolog: /etc/slurm/task_prolog.sh
+slurm_health_check_program: /usr/local/sbin/hpc-node-check.sh
+# Writes to /shared as root (AWS, no root squash). Physical: false, PowerScale squashes root (inventory).
+slurm_shared_become: true

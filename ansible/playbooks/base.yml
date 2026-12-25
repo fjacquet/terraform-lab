@@ -1,0 +1,36 @@
+# First playbook of every build: wait for the servers, then what they all need.
+- name: Wait for every server
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait until it answers
+      ansible.builtin.wait_for_connection:
+        timeout: 900
+
+- name: Linux servers
+  hosts: linux
+  become: true
+  gather_facts: true
+  tasks:
+    # rc 2 = finished with recoverable errors: not fatal; rc 1 (critical) still fails.
+    - name: Wait for cloud-init
+      ansible.builtin.command: cloud-init status --wait
+      register: base_cloud_init
+      changed_when: false
+      failed_when: base_cloud_init.rc not in [0, 2]
+
+    - name: Demo user
+      ansible.builtin.include_role:
+        name: linux_demo_user
+
+    # Ubuntu servers belong to HPC, which has its own base role.
+    - name: Debian base
+      ansible.builtin.include_role:
+        name: debian_server
+      when: ansible_facts.distribution == 'Debian'
+
+- name: Windows servers
+  hosts: windows
+  gather_facts: true
+  roles:
+    - win_server

@@ -1,136 +1,37 @@
 # terraform-lab
 
-We all need to create a set of VM to perform some labs. Thanks to terraforming, it can be very simple to automate.
-
-Some variables are still hardcoded to simplify writing. Maybe it will go in parameter later
-
-## Project status
-
-### Github
-
-You should already know my Github if you read this :)
-
-### SonarCloud status
-
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=fjacquet_terraform-lab&metric=alert_status)](https://sonarcloud.io/dashboard?id=fjacquet_terraform-lab)
-
-### Terraform cloud build status
-
-[![Build](https://github.com/fjacquet/terraform-lab/actions/workflows/build.yml/badge.svg)](https://github.com/fjacquet/terraform-lab/actions/workflows/build.yml)
-
-### Snyk status
-
-[![Known Vulnerabilities](https://snyk.io/test/github/fjacquet/terraform-lab/badge.svg)](https://snyk.io/test/github/fjacquet/terraform-lab)
-
-## Configuration
-
-### Shell
-
-To fix winrm on mac set
+Customer demos on AWS from one settings file: Active Directory and Windows servers, Linux applications, backup, and an
+HPC cluster. OpenTofu creates the servers, Ansible installs them, one command does both.
 
 ```bash
-no_proxy="*"
+cp demos/example.tfvars demos/acme.tfvars   # pick the roles, set your IP address
+uv run demo validate acme                   # shows what would be created
+uv run demo build acme                      # creates and installs everything
+uv run demo destroy acme                    # removes everything
 ```
 
-To speedup terraform set
+`acme` is only an example: use the name of your customer.
 
-```bash
-TF_CLI_ARGS="-parallelism=50"
-TFE_PARALLELISM=50
-TF_REGISTRY_CLIENT_TIMEOUT=15
-export TF_REGISTRY_CLIENT_TIMEOUT
-export TF_CLI_ARGS
-export TFE_PARALLELISM
-```
+> **Not verified on AWS yet.** The current version passes every offline check, but has not been deployed. Run a build
+> before showing it to a customer, and read [what is still uncertain](docs/troubleshooting.md#not-proven-yet).
 
-NB must have execution local if you use https://app.terraform.io/
+> **A demo kit, not production.** Every server shares one password that is public in this repository. Access is limited
+> to the addresses in `allowed_ips`: never open it wider, and use that password nowhere else.
 
-### ansible
+## Documentation
 
-Be ready to install ansible (pypsrp and boto3 are a must)
+| Page | Answers |
+|---|---|
+| [Quick start](docs/quickstart.md) | How do I get a first demo running? |
+| [Prepare a demo](docs/prepare-a-demo.md) | What can I change for a customer? |
+| [Use cases](docs/use-cases/README.md) | What can I show, step by step? One page each, from Active Directory to HPC |
+| [Access and accounts](docs/accounts.md) | Where do I log in, and as whom? |
+| [Troubleshooting](docs/troubleshooting.md) | Something went wrong: what now? |
+| [Roles](docs/roles.md) | What can a demo contain? |
+| [Firewall](docs/firewall.md) | Who may talk to whom, and why? |
+| [How it works](docs/how-it-works.md) | How is it built, and how do I add a role? |
+| [Decisions](docs/decisions.md) | Why is it built this way? |
 
-```bash
-pip3 install -r ./requirements.txt
-ansible-galaxy install -r requirements.yml
-```
+To read it as a site: `uv run --group docs zensical serve`.
 
-## ssh
-
-To access private network, you can use `.ssh/config` like :
-
-```bash
-Host bastion
-        Hostname bastion.ez-lab.xyz
-        IdentityFile ~/.ssh/aws
-        User admin
-        ControlMaster auto
-        ControlPath ~/.ansible/cp/ssh-%r
-        ControlPersist 5m
-
-
-Host *.compute.internal
-        ProxyCommand ssh -C -W %h:%p bastion
-        IdentityFile ~/.ssh/aws
-        User admin
-Host *.compute.amazonaws.com
-        ProxyCommand ssh -C -W %h:%p bastion
-        IdentityFile ~/.ssh/aws
-```
-
-where bastion.ez-lab.xyz is a PUBLIC cname to your bastion
-
-An ssh key must be set up, the public key should be declared in variable public_key
-
-## Ressources
-
-### AWS
-
-A valid account must exist for terraform usage
-
-#### EC2
-
-Normally, I use t3.medium except if the application needs more
-
-#### S3
-
-I use an S3 repository named installers-fja, private. Remember to replace the name in your case.
-
-#### Secrets management
-
-We use AWS secrets manager to avoid password in scripts.
-Need to create some aws secrets :
-
-- ezlab/ad/joinuser
-- ezlab/ad/fjacquet
-- ezlab/guacamole/mysqlroot
-- ezlab/guacamole/mysqluser
-- ezlab/glpi/mysqlroot
-- ezlab/glpi/mysqluser
-- ezlab/guacamole/keystore
-- ezlab/guacamole/mail
-- ezlab/sharepoint/sp_farm
-- ezlab/sharepoint/sp_services
-- ezlab/sharepoint/sp_portalAppPool
-- ezlab/sharepoint/sp_profilesAppPool
-- ezlab/sharepoint/sp_searchService
-- ezlab/sharepoint/sp_cacheSuperUser
-- ezlab/sharepoint/sp_cacheSuperReader
-- ezlab/sql/svc-sql
-- ezlab/pki/svc-ndes
-
-## Run
-
-1. Adapt variables.tf to deploy the VM you want
-1. run `terraform plan` to validate what will happens
-1. if ok, start `terraform apply`
-1. then when vm are baked, start ansible
-
-- `ansible-parallel playbooks/system/*yml` to get the minimum informations
-- `ansible-parallel playbooks/apps/*yml` to get the preconfigurations
-
-## Build order
-
-Some dependencies always exists :
-
-- deploy guacamole to get bastion jump host
-- when you want windows services, start by deploying a "first" DC
+[MIT](LICENSE)

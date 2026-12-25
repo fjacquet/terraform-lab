@@ -1,0 +1,103 @@
+---
+# rdma-core, ibverbs-utils et perftest ne sont pas installés ici : DOCA-OFED apporte sa propre pile verbs (audit H8).
+- name: Install the base HPC packages
+  ansible.builtin.apt:
+    name: "{{ host_base_packages + ['linux-tools-' + ansible_facts['kernel']] }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: IOMMU in pass-through (GRUB)
+  ansible.builtin.copy:
+    dest: /etc/default/grub.d/90-hpc.cfg
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (role host_base)
+      GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT iommu=pt"
+  notify: Update GRUB
+
+- name: Stop and mask irqbalance (IRQ affinity is set by the rails role)
+  ansible.builtin.systemd:
+    name: irqbalance
+    state: stopped
+    enabled: false
+    masked: true
+  register: host_base_irqbalance
+  failed_when:
+    - host_base_irqbalance is failed
+    - "'Could not find the requested service' not in (host_base_irqbalance.msg | default(''))"
+
+- name: Network sysctl for NFS over TCP (login only)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-hpc-nfs.conf
+    sysctl_set: true
+    state: present
+    reload: false
+  loop: "{{ host_base_sysctl_login | dict2items }}"
+  when: "'login' in group_names"
+  notify: Reload sysctl
+
+- name: Writeback sysctl
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-hpc-writeback.conf
+    sysctl_set: true
+    state: present
+    reload: false
+  loop: "{{ host_base_sysctl_all | dict2items }}"
+  notify: Reload sysctl
+
+- name: CPU governor service (performance)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/hpc-cpu-performance.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=CPU governor performance (HPC)
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/bin/cpupower frequency-set -g performance
+
+      [Install]
+      WantedBy=multi-user.target
+  register: host_base_governor_unit
+
+- name: Enable the governor service
+  ansible.builtin.systemd:
+    name: hpc-cpu-performance.service
+    enabled: true
+    state: started
+    daemon_reload: "{{ host_base_governor_unit is changed }}"
+
+# The kernel flavor must match the DOCA metapackage (audit D3/H4): -generic for doca-ofed-generic, HWE otherwise.
+# uname says -generic for both: only the name of the package tells them apart.
+- name: Kernel packages
+  ansible.builtin.command: dpkg-query --show --showformat='${Package} ${db:Status-Status}\n' 'linux-image-generic*'
+  register: host_base_kernels
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Kernel flavor matches doca_package
+  ansible.builtin.assert:
+    that: >-
+      ('hwe' in doca_package) == (host_base_kernels.stdout is search('linux-image-generic-hwe\S* installed'))
+      and '-generic' in ansible_facts['kernel']
+    fail_msg: "Kernel {{ ansible_facts['kernel'] }} does not match doca_package {{ doca_package }}."
+    quiet: true
+
+- name: Hold the kernel packages (apt-mark hold)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: "{{ kernel_hold_packages }}"
+  when: host_base_kernel_hold | bool

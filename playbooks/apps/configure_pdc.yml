@@ -1,8 +1,0 @@
----
-- hosts: tag_Name_dc_0
-  become: no
-  gather_facts: yes
-  strategy: free
-
-  roles:
-    - win_domain_pdc

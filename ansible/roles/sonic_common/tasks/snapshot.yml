@@ -1,0 +1,29 @@
+---
+# Read-only: kept even in check mode, so a dry run can be compared with the snapshot of the real run.
+- name: snapshot | Read the managed resources of the switch
+  dellemc.enterprise_sonic.sonic_facts:
+    gather_subset: min
+    gather_network_resources: "{{ sonic_common_snapshot_resources }}"
+  check_mode: false
+
+- name: snapshot | Backup directory
+  ansible.builtin.file:
+    path: "{{ sonic_common_backup_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  vars:
+    ansible_connection: local
+
+- name: snapshot | Save them outside the repository history
+  ansible.builtin.copy:
+    content: "{{ ansible_facts['network_resources'] | to_nice_json }}"
+    dest: "{{ sonic_common_backup_dir }}/{{ inventory_hostname }}-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}.json"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  vars:
+    ansible_connection: local

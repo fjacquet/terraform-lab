@@ -1,0 +1,8 @@
+---
+# Scripts only: slurmd and slurm.conf come from the slurm role (this role runs after it)
+# and /etc/slurm belongs to the package.
+slurm_node_prolog_dir: /etc/slurm/prolog.d
+slurm_node_task_prolog: /etc/slurm/task_prolog.sh
+slurm_node_check_script: /usr/local/sbin/hpc-node-check.sh
+# The only shared mount (nfs_rdma role): the health check and DATA_DIR point at it. Equal to nfs_rdma_mount_point (tested).
+slurm_node_shared_mount: /shared

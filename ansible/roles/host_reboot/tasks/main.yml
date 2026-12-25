@@ -1,0 +1,17 @@
+---
+# Played after host_base, doca and rails (audit H1, H2, D1): a handler would run too early.
+# Never automatic unless hpc_allow_reboot.
+- name: Is a reboot needed
+  ansible.builtin.include_tasks: check.yml
+
+# The play runs with serial: 1 (hpc.yml): one node at a time. Never enable on the login without a maintenance window.
+- name: Reboot
+  ansible.builtin.reboot:
+    reboot_timeout: 1800
+  when: host_reboot_needed | bool and (hpc_allow_reboot | bool)
+
+- name: Clear the DOCA reboot marker
+  ansible.builtin.file:
+    path: "{{ doca_reboot_marker | default('/var/lib/hpc-doca-reboot-needed') }}"
+    state: absent
+  when: host_reboot_needed | bool and (hpc_allow_reboot | bool)

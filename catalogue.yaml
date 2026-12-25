@@ -1,0 +1,89 @@
+# Every role a demo can contain. OpenTofu, the demo command and docs/roles.md read this file.
+#
+# image      key in versions.yaml                      size, root_gb  EC2 type (t3.medium), system disk in GB (50)
+# subnet     hpc and mgmt are public; web, back (default) and backup are private
+# disks      extra disks, name: GB                     public_ip      elastic (fixed) or auto; exactly the public subnets
+# names      server names (<role>-0, <role>-1...)      aliases        extra DNS names
+# needs      roles that come along                     order          playbooks run from the lowest to the highest
+# group      Ansible group (the role, - becomes _)     playbook       playbooks/<role>.yml
+# web        scheme:port of its web page, published with a certificate by the server of guacamole
+# installer  true when the vendor file must be named in the settings
+# ports      source: [ports]. Sources: me (allowed_ips), vpc, world, a role, a shared firewall.
+
+# Rules a server gets because of what it is, on top of those of its role. The reason for each port: ports.yaml.
+shared_firewalls:
+  linux: {me: [tcp/22], guacamole: [tcp/22]}
+  windows:
+    me: [tcp/22, tcp/3389, tcp/5986]
+    guacamole: [tcp/22, tcp/3389, tcp/5986]
+    mgmt: [tcp/135, tcp/445, tcp/3389, tcp/5985-5986, tcp/49152-65535]
+    wac: [tcp/445, tcp/5985-5986]
+  # Between members of the domain. What they ask the domain controllers for is with the role dc.
+  domain: {domain: [icmp, tcp/135, tcp/445, tcp/49152-65535]}
+  # Backup: data and control in both directions, and what the backup server needs to send its agent to a new client.
+  simpana-client: {simpana: [tcp/22, tcp/135, tcp/445, tcp/8400, tcp/8403, tcp/49152-65535]}
+  nbu-client: {nbu: [tcp/22, tcp/1556, tcp/13724]}
+
+roles:
+  # The way in, and the domain.
+  guacamole:
+    {image: debian, web: http:8080, order: 10, subnet: mgmt, public_ip: elastic, root_gb: 80, aliases: [bastion],
+     ports: {me: [tcp/443], world: [tcp/80]}}
+  dc:
+    {image: windows, needs: [guacamole], order: 20,
+     ports: {domain: [tcp/53, udp/53, tcp/88, udp/88, udp/123, tcp/389, udp/389, tcp/464, udp/464, tcp/636, tcp/3268-3269, tcp/9389], exchange: [all]}}
+
+  # Windows services.
+  dhcp: {image: windows, needs: [dc], order: 30, ports: {domain: [udp/67], dhcp: [tcp/647]}}
+  fs: {image: windows, needs: [dc], order: 30, disks: {data: 100}}
+  sofs: {image: windows, needs: [dc], order: 30, disks: {cache: 100}, ports: {sofs: [tcp/3343, udp/3343]}}
+  ipam: {image: windows, needs: [dc], order: 30, ports: {domain: [tcp/48885], mgmt: [tcp/48885]}}
+  nps: {image: windows, needs: [dc], order: 30, ports: {vpc: [udp/1812-1813]}}
+  mgmt: {image: windows, needs: [guacamole], order: 30, subnet: mgmt, public_ip: elastic}
+  wac: {image: windows, web: https:443, needs: [guacamole], order: 30, ports: {guacamole: [tcp/443], mgmt: [tcp/443]}}
+  wds: {image: windows, needs: [dc], order: 30, root_gb: 250, ports: {vpc: [udp/67, udp/69, udp/4011, tcp/135, tcp/5040, udp/64001-65000]}}
+  wsus: {image: windows, needs: [guacamole], order: 30, size: m7i.xlarge, root_gb: 100, disks: {data: 500}, ports: {windows: [tcp/8530-8531]}}
+  da: {image: windows, needs: [dc], order: 30, subnet: mgmt, public_ip: auto, ports: {me: [tcp/443]}}
+
+  # Certificate authorities.
+  pki-rca: {image: windows, needs: [guacamole], order: 31}
+  pki-ica: {image: windows, needs: [dc, pki-crl], order: 33}
+  pki-crl: {image: windows, needs: [pki-rca], order: 32, aliases: [pki], ports: {vpc: [tcp/80]}}
+  pki-ndes: {image: windows, needs: [dc, pki-ica], order: 34, ports: {vpc: [tcp/80]}}
+
+  # Windows applications.
+  adfs: {image: windows, needs: [dc], order: 40, subnet: web, ports: {domain: [tcp/443], mgmt: [tcp/443]}}
+  rdsh: {image: windows, needs: [dc], order: 40, size: m7i.xlarge, root_gb: 250, ports: {domain: [tcp/3389]}}
+  sql: {image: sql, needs: [dc], order: 40, size: m7i.large, root_gb: 80, ports: {sharepoint: [tcp/1433], mgmt: [tcp/1433], sql: [tcp/5022]}}
+  sharepoint:
+    {image: windows, installer: true, web: http:80, needs: [dc, sql], order: 41, subnet: web, size: m7i.xlarge, root_gb: 100,
+     ports: {guacamole: [tcp/80], domain: [tcp/80], mgmt: [tcp/80, tcp/2016]}}
+  exchange:
+    {image: windows, installer: true, web: https:443, needs: [dc], order: 41, size: m7i.xlarge, root_gb: 150,
+     ports: {vpc: [tcp/25, tcp/587], guacamole: [tcp/443], domain: [tcp/80, tcp/443], mgmt: [tcp/443], dc: [all], exchange: [all]}}
+
+  # Linux.
+  glpi: {image: debian, web: http:80, needs: [guacamole], order: 40, root_gb: 80, ports: {guacamole: [tcp/80], windows: [tcp/80]}}
+  redis: {image: debian, needs: [guacamole], order: 40, root_gb: 80, ports: {vpc: [tcp/6379]}}
+  vault: {image: debian, web: http:8200, needs: [guacamole], order: 40, root_gb: 80, ports: {vpc: [tcp/8200]}}
+  bsd: {image: freebsd, needs: [guacamole], order: 40, size: t3.micro}
+  oracle: {image: rhel, needs: [guacamole], order: 40, size: m7i.xlarge, root_gb: 80, disks: {u01: 100}, ports: {vpc: [tcp/1521]}}
+
+  # Backup.
+  simpana:
+    {image: windows, installer: true, web: https:443, needs: [guacamole], order: 60, subnet: backup, size: m7i.xlarge, root_gb: 80,
+     disks: {data: 100, library: 500},
+     ports: {guacamole: [tcp/443], mgmt: [tcp/80, tcp/443, tcp/8401], simpana-client: [tcp/8400, tcp/8403]}}
+  nbu:
+    {image: rhel9, installer: true, web: https:443, needs: [guacamole], order: 60, subnet: backup, size: m7i.xlarge, root_gb: 80,
+     disks: {backups: 500, openv: 50},
+     ports: {guacamole: [tcp/443], mgmt: [tcp/443], nbu-client: [tcp/1556, tcp/10082, tcp/10102, tcp/13724]}}
+
+  # HPC.
+  hpc-login:
+    {image: ubuntu, order: 50, subnet: hpc, public_ip: elastic, size: m7a.xlarge, root_gb: 100, names: [login], group: login, playbook: hpc.yml,
+     ports: {hpc-compute: [all], hpc-login: [all], me: [tcp/443], world: [tcp/80]}}
+  hpc-compute:
+    {image: ubuntu, needs: [hpc-login], order: 50, subnet: hpc, public_ip: auto, size: m7a.xlarge, root_gb: 100,
+     names: [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19, c20], group: compute, playbook: hpc.yml,
+     ports: {hpc-compute: [all], hpc-login: [all]}}

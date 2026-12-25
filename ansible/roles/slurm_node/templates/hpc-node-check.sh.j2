@@ -1,0 +1,36 @@
+#!/bin/bash
+{{ ansible_managed | comment }}
+# HPC node health check: exit 0 = healthy.
+# Used by the Slurm Prolog and HealthCheckProgram. Fully qualified PATH: they run without a search path.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+fail=0
+msg() { echo "hpc-node-check: $*"; }
+
+{% for nic in nics %}
+# --- {{ nic.name }} : {{ nic.iface }} ---
+if [ "$(cat /sys/class/net/{{ nic.iface }}/operstate 2>/dev/null)" != "up" ]; then
+  msg "{{ nic.iface }} is not up"; fail=1
+fi
+mtu=$(cat /sys/class/net/{{ nic.iface }}/mtu 2>/dev/null)
+if [ "$mtu" != "{{ hpc_mtu }}" ]; then
+  msg "{{ nic.iface }} MTU=$mtu (expected {{ hpc_mtu }})"; fail=1
+fi
+{% if nic.rdma | bool %}
+state=$(cat /sys/class/infiniband/{{ nic.rdma_dev }}/ports/1/state 2>/dev/null)
+case "$state" in
+  *ACTIVE*) ;;
+  *) msg "{{ nic.rdma_dev }} port not ACTIVE ($state)"; fail=1 ;;
+esac
+{% endif %}
+{% endfor %}
+# --- /shared : the only mount, PowerScale over RDMA (nfs_rdma role) ---
+# findmnt only proves the mount exists: stat with a timeout proves it answers.
+if ! findmnt -rn {{ slurm_node_shared_mount }} >/dev/null 2>&1; then
+  msg "{{ slurm_node_shared_mount }} not mounted"; fail=1
+elif ! timeout 5 stat -t {{ slurm_node_shared_mount }} >/dev/null 2>&1; then
+  msg "{{ slurm_node_shared_mount }} does not answer (hung NFS mount?)"; fail=1
+elif ! findmnt -rn -o OPTIONS {{ slurm_node_shared_mount }} | grep -q 'proto=rdma'; then
+  msg "{{ slurm_node_shared_mount }} is not mounted with proto=rdma"; fail=1
+fi
+
+exit $fail

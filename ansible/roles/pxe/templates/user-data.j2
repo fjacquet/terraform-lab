@@ -1,0 +1,37 @@
+#cloud-config
+{{ ansible_managed | comment }}
+# Subiquity autoinstall of {{ pxe_node }}. To check on a real node: storage (BOSS disk), the network match by MAC.
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  identity:
+    hostname: {{ pxe_node }}
+    username: ubuntu
+    password: "{{ pxe_identity_password_hash }}"
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+      - "{{ lookup('ansible.builtin.file', pxe_ssh_public_key_file) | trim }}"
+  network:
+    version: 2
+    ethernets:
+      mgmt0:
+        match:
+          macaddress: "{{ hostvars[pxe_node].mgmt_mac | lower }}"
+        set-name: mgmt0
+        dhcp4: false
+        addresses: ["{{ hostvars[pxe_node].private_ip }}/{{ __pxe_prefix }}"]
+        routes:
+          - to: default
+            via: {{ cluster_gateway }}
+        nameservers:
+          addresses: {{ cluster_nameservers | to_json }}
+  storage: {{ pxe_storage | to_json }}
+  # Ansible connects with a key and becomes root without a password.
+  late-commands:
+    - echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-ansible
+    - chmod 440 /target/etc/sudoers.d/90-ansible
+  shutdown: reboot

@@ -1,0 +1,35 @@
+---
+- name: Prolog directory (the /etc/slurm directory itself is left to the package)
+  ansible.builtin.file:
+    path: "{{ slurm_node_prolog_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Node health check (links, MTU, RDMA ports, responding mounts)
+  ansible.builtin.template:
+    src: hpc-node-check.sh.j2
+    dest: "{{ slurm_node_check_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+    backup: true
+
+# No backup: Slurm runs every file of prolog.d/*, a backup copy would be executed too.
+- name: Prolog (the node is drained with a reason when a check fails)
+  ansible.builtin.template:
+    src: 90-hpc-check.sh.j2
+    dest: "{{ slurm_node_prolog_dir }}/90-hpc-check.sh"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: TaskProlog (DATA_DIR from the NUMA node of the first allowed CPU)
+  ansible.builtin.template:
+    src: task_prolog.sh.j2
+    dest: "{{ slurm_node_task_prolog }}"
+    owner: root
+    group: root
+    mode: "0755"
+    backup: true

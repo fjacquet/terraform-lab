@@ -1,0 +1,123 @@
+- name: SharePoint
+  hosts: sharepoint
+  gather_facts: false
+  become: true
+  vars:
+    installers_role: sharepoint
+  roles:
+    - installers
+  handlers:
+    - name: Restart
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+  tasks:
+    - name: Is it installed already
+      ansible.windows.win_stat:
+        path: C:\Program Files\Common Files\microsoft shared\Web Server Extensions\16\BIN\PSCONFIG.EXE
+      register: sharepoint_installed
+
+    - name: Install what it needs, with a restart after each pass that asks for one
+      ansible.builtin.include_tasks: tasks/sharepoint_needs.yml
+      loop: [1, 2, 3, 4, 5]
+
+    - name: Nothing is left to install
+      ansible.builtin.assert:
+        that: sharepoint_needs.rc | default(0) == 0
+        fail_msg: "prerequisiteinstaller.exe still asks for a restart after five passes: {{ sharepoint_needs.rc | default(0) }}"
+        quiet: true
+      when: not sharepoint_installed.stat.exists
+
+    - name: Open the image
+      community.windows.win_disk_image:
+        image_path: C:\installers\{{ installers_files.sharepoint | basename }}
+      register: sharepoint_media
+
+    - name: Install it, with the silent configuration of the image and our key
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Media, [string]$Key)
+          $Ansible.Changed = -not (Test-Path 'C:\Program Files\Common Files\microsoft shared\Web Server Extensions\16\BIN\PSCONFIG.EXE')
+          if ($Ansible.Changed) {
+            $config = [xml](Get-Content "${Media}files\setupfarmsilent\config.xml" -Raw)
+            $config.SelectNodes('//PIDKEY') | ForEach-Object { [void]$_.ParentNode.RemoveChild($_) }
+            $pid_key = $config.CreateElement('PIDKEY')
+            $pid_key.SetAttribute('Value', $Key)
+            [void]$config.DocumentElement.AppendChild($pid_key)
+            $config.Save('C:\installers\sharepoint.xml')
+            $setup = Start-Process "${Media}setup.exe" -ArgumentList '/config C:\installers\sharepoint.xml' -Wait -PassThru
+            if ($setup.ExitCode -notin 0, 3010) { throw "setup.exe ended with $($setup.ExitCode)" }
+          }
+        parameters:
+          Media: "{{ sharepoint_media.mount_paths[0] }}"
+          Key: "{{ sharepoint_product_key }}"
+      async: 7200
+      poll: 30
+      no_log: true
+
+    - name: Create the farm, its administration page and a first site
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Sql, [string]$Account, [string]$Password, [string]$Url, [string]$Public)
+          Import-Module SharePointServer -ErrorAction SilentlyContinue
+          $secret = ConvertTo-SecureString $Password -AsPlainText -Force
+          $login = [pscredential]::new($Account, $secret)
+          $Ansible.Changed = $false
+          if (-not (Get-SPFarm -ErrorAction SilentlyContinue)) {
+            New-SPConfigurationDatabase -DatabaseServer $Sql -DatabaseName SP_Config `
+              -AdministrationContentDatabaseName SP_Admin -Passphrase $secret -FarmCredentials $login `
+              -LocalServerRole SingleServerFarm
+            $Ansible.Changed = $true
+          }
+          # The farm exists from its first step on. This file says that the others ended too.
+          $ready = 'C:\installers\sharepoint-farm.done'
+          if (-not (Test-Path $ready)) {
+            Install-SPHelpCollection -All
+            Initialize-SPResourceSecurity
+            Install-SPService
+            Install-SPFeature -AllExistingFeatures -Force | Out-Null
+            $sites = Get-SPWebApplication -IncludeCentralAdministration -ErrorAction SilentlyContinue
+            if (-not ($sites | Where-Object IsAdministrationWebApplication)) {
+              New-SPCentralAdministration -Port 2016 -WindowsAuthProvider NTLM
+            }
+            Install-SPApplicationContent
+            New-Item $ready -ItemType File -Force | Out-Null
+            $Ansible.Changed = $true
+          }
+          if (-not (Get-SPWebApplication -ErrorAction SilentlyContinue)) {
+            $pool = New-SPManagedAccount -Credential $login -ErrorAction SilentlyContinue
+            if (-not $pool) { $pool = Get-SPManagedAccount $Account }
+            New-SPWebApplication -Name demo -Port 80 -Url $Url -ApplicationPool demo -ApplicationPoolAccount $pool `
+              -AuthenticationProvider (New-SPAuthenticationProvider) | Out-Null
+            $Ansible.Changed = $true
+          }
+          if (-not (Get-SPSite $Url -ErrorAction SilentlyContinue)) {
+            New-SPSite -Url $Url -Name demo -Template STS#3 -OwnerAlias $Account | Out-Null
+            $Ansible.Changed = $true
+          }
+          # SharePoint writes full addresses in its pages: tell it the one visitors use.
+          if (-not (Get-SPAlternateURL | Where-Object IncomingUrl -EQ "https://$Public")) {
+            New-SPAlternateURL -WebApplication $Url -Url "https://$Public" -Zone Internet | Out-Null
+            New-SPAlternateURL -WebApplication $Url -Url "http://$Public" -Zone Internet -Internal | Out-Null
+            $Ansible.Changed = $true
+          }
+        parameters:
+          Public: "{{ (web_pages | selectattr('name', 'equalto', 'sharepoint') | first).host }}"
+          Sql: "{{ groups['sql'][0] }}.{{ dns_suffix }}"
+          Account: "{{ domain_netbios_name }}\\Administrator"
+          Password: "{{ demo_password }}"
+          Url: http://{{ inventory_hostname }}.{{ dns_suffix }}
+      async: 7200
+      poll: 30
+      no_log: true
+
+    # 401: it runs, and asks who we are.
+    - name: The site answers
+      ansible.windows.win_uri:
+        url: http://{{ inventory_hostname }}.{{ dns_suffix }}/
+        status_code: [200, 401]
+      register: sharepoint_page
+      until: sharepoint_page is succeeded
+      retries: 40
+      delay: 15

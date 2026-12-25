@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+# The cluster address and the account come from the environment (EnvironmentFile), see pscale.env.
+server:
+  host: "{{ pscale_exporter_listen }}"
+  port: "{{ pscale_exporter_port }}"
+  uri: "/metrics"
+  logName: "/var/log/pscale_exporter/pscale-exporter.log"
+collection:
+  interval: "{{ pscale_exporter_interval }}"
+  timeout: "{{ pscale_exporter_timeout }}"
+clusters:
+  - name: powerscale
+    endpoint: "${PSCALE1_HOSTNAME}"
+    port: 8080
+    username: "${PSCALE1_USERNAME}"
+    password: "${PSCALE1_PASSWORD}"
+    insecureSkipVerify: "${PSCALE1_SKIP_CERTIFICATE:-false}"

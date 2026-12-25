@@ -1,0 +1,11 @@
+---
+# Firmware ConnectX-7 attendu : contrôle seulement, aucun flash (cartes Dell OEM : catalogue PowerEdge).
+doca_cx7_fw_expected: "28.49.1014"
+doca_cx7_fw_enforce: false
+
+# PPA documented by Ubuntu for DOCA-OFED (26.04, resolute).
+doca_ppa: "ppa:canonical-nvidia/doca-stable"
+# No meaningful default: doca-ofed-generic for a -generic kernel, doca-ofed-generic-hwe-26.04 for HWE.
+# doca_package: doca-ofed-generic
+# Left by the install, read and removed by host_reboot after the reboot.
+doca_reboot_marker: /var/lib/hpc-doca-reboot-needed

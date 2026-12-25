@@ -1,8 +1,0 @@
----
-- hosts: tag_type_ica
-  become: no
-  gather_facts: yes
-  strategy: free
-
-  roles:
-    - win_pki_ica

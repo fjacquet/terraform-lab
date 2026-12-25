@@ -1,0 +1,4 @@
+---
+# AWS installer pinned by the sha256 of its tarball (AWS "Verify the EFA installer using a checksum", EFA 1.51.0)
+mpi_efa_installer_version: "1.51.0"
+mpi_efa_installer_sha256: "83993044fa4df3dc2f8b5c2f7051d61b9689441be023a2c92ea51d3f53f2465c"

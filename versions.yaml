@@ -1,0 +1,88 @@
+# Every image and product a demo installs, with its end of support and where that date comes from.
+# tests/test_versions.py fails six months before a date, or when an undated product was not looked at for a year.
+
+images:
+  windows:
+    owner: "801119661308"
+    name: Windows_Server-2025-English-Full-Base-*
+    user: ansible
+    os: windows
+    eol: 2034-11-14
+    source: https://learn.microsoft.com/lifecycle/products/windows-server-2025
+  # Windows Server 2025 with SQL Server 2025: Windows is the first of the two to end (SQL Server: 2036-01-06).
+  sql:
+    owner: "801119661308"
+    name: Windows_Server-2025-English-Full-SQL_2025_Standard-*
+    user: ansible
+    os: windows
+    eol: 2034-11-14
+    source: https://learn.microsoft.com/lifecycle/products/sql-server-2025
+  debian:
+    owner: "136693071363"
+    name: debian-13-amd64-*
+    user: admin
+    os: linux
+    eol: 2030-06-30
+    source: https://www.debian.org/releases/trixie/
+  ubuntu:
+    owner: "099720109477"
+    name: ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-amd64-server-*
+    user: ubuntu
+    os: linux
+    eol: 2031-05-31
+    source: https://ubuntu.com/about/release-cycle
+  rhel:
+    owner: "309956199498"
+    name: RHEL-10*_HVM-*-x86_64-*
+    user: ec2-user
+    os: linux
+    eol: 2035-05-31
+    source: https://access.redhat.com/support/policy/updates/errata
+  # For products whose vendor does not announce RHEL 10 yet.
+  rhel9:
+    owner: "309956199498"
+    name: RHEL-9*_HVM-*-x86_64-*
+    user: ec2-user
+    os: linux
+    eol: 2032-05-31
+    source: https://access.redhat.com/support/policy/updates/errata
+  # The branch, not one release: 15.2 alone ends on 2027-09-30, the newest 15.x is picked at build time.
+  freebsd:
+    owner: "782442783595"
+    name: FreeBSD 15.*-RELEASE-amd64 cloud-init ZFS
+    user: ec2-user # not the usual freebsd: the EC2 image renames it
+    os: linux
+    eol: 2029-12-31
+    source: https://www.freebsd.org/security/
+
+products:
+  guacamole:
+    version: 1.6.0
+    eol: null
+    checked: 2026-12-25
+    source: https://guacamole.apache.org/releases/
+  glpi:
+    version: 12.0.3
+    eol: null
+    checked: 2026-12-25
+    source: https://hub.docker.com/r/glpi/glpi
+  # Free edition: 12 GB of data, no licence.
+  oracle:
+    version: 23.26.3-1
+    eol: null
+    checked: 2026-12-25
+    source: https://www.oracle.com/database/free/get-started/
+  mariadb: # long-term release
+    version: 12.3.4
+    eol: 2029-06-12
+    source: https://endoflife.date/mariadb
+  vault:
+    version: 2.2.3
+    eol: null
+    checked: 2026-12-25
+    source: https://endoflife.date/hashicorp-vault
+  redis:
+    version: 8.12.2
+    eol: null
+    checked: 2026-12-25
+    source: https://endoflife.date/redis

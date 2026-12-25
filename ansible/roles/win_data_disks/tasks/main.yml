@@ -1,0 +1,32 @@
+# The disks of the role in catalogue.yaml, in alphabetical order: D:, then E:. A disk is found by its AWS volume, which is its
+# serial number: sizes can change, and types such as m6id have a local disk that AWS erases.
+- name: Letter and file system of each disk
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      param([string[]]$Volumes)
+      $Ansible.Changed = $false
+      $letters = 'D', 'E', 'F', 'G'
+      # Step by step: an interrupted run may have left a disk without partition, or a partition without file system.
+      foreach ($index in 0..($Volumes.Count - 1)) {
+        $letter = $letters[$index]
+        $serial = $Volumes[$index].Replace('-', '')
+        $disk = Get-Disk | Where-Object SerialNumber -Like "$serial*"
+        if (-not $disk) { throw "No disk for $($Volumes[$index])" }
+        if ($disk.IsOffline) { $disk | Set-Disk -IsOffline $false }
+        if ($disk.PartitionStyle -eq 'RAW') { $disk | Initialize-Disk -PartitionStyle GPT }
+        $partition = $disk | Get-Partition | Where-Object Type -EQ 'Basic'
+        if (-not $partition) {
+          $disk | New-Partition -UseMaximumSize -DriveLetter $letter | Out-Null
+          $Ansible.Changed = $true
+        } elseif ($partition.DriveLetter -ne $letter) {
+          $partition | Set-Partition -NewDriveLetter $letter
+          $Ansible.Changed = $true
+        }
+        if ((Get-Volume -DriveLetter $letter).FileSystem -in $null, '', 'RAW') {
+          Format-Volume -DriveLetter $letter -FileSystem NTFS -Confirm:$false | Out-Null
+          $Ansible.Changed = $true
+        }
+      }
+    parameters:
+      Volumes: "{{ disks | dictsort | map('last') | list }}"

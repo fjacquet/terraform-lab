@@ -1,0 +1,13 @@
+# By label: AWS may number the disks differently after a restart.
+- name: File system of {{ linux_data_disks_item[1] }}
+  community.general.filesystem:
+    dev: "{{ linux_data_disks_item[0] }}"
+    fstype: xfs
+    opts: -L {{ linux_data_disks_item[1] | basename }}
+
+- name: Mount {{ linux_data_disks_item[1] }}
+  ansible.posix.mount:
+    path: "{{ linux_data_disks_item[1] }}"
+    src: LABEL={{ linux_data_disks_item[1] | basename }}
+    fstype: xfs
+    state: mounted

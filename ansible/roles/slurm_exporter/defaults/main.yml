@@ -1,0 +1,7 @@
+---
+slurm_exporter_version: "1.8.0"
+slurm_exporter_release_url: "https://github.com/rivosinc/prometheus-slurm-exporter/releases/download/v{{ slurm_exporter_version }}"
+slurm_exporter_package: "prometheus-slurm-exporter_{{ slurm_exporter_version }}_linux_amd64.deb"
+slurm_exporter_checksums: "prometheus-slurm-exporter_{{ slurm_exporter_version }}_checksums.txt"
+# Loopback: Prometheus runs on the same host (the login, next to slurmctld).
+slurm_exporter_listen: "127.0.0.1:9092"

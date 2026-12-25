@@ -1,0 +1,8 @@
+---
+# -e reinstall=<node> only works on a node with install: true, since the PXE server ignores the others. Say so at once.
+- name: The node to install again is known and marked
+  ansible.builtin.assert:
+    that: reinstall in groups['compute'] and hostvars[reinstall].install | default(false) | bool
+    fail_msg: "{{ reinstall }}: not a compute node with `install: true` in the inventory. Set it, build, then set it back to false."
+    quiet: true
+  when: reinstall | default('') | length > 0

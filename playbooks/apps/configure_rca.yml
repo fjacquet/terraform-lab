@@ -1,8 +1,0 @@
----
-- hosts: tag_type_rca
-  become: no
-  gather_facts: yes
-  strategy: free
-
-  roles:
-    - win_pki_rca

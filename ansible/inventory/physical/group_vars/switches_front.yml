@@ -1,0 +1,18 @@
+---
+# Switches front (RoCE), paire MCLAG. EXEMPLES à adapter au câblage réel.
+sonic_front_apply: false
+sonic_front_vlan_ids: { A: 10, B: 20 }
+sonic_front_mclag_domain_id: 1
+sonic_front_mclag_system_mac: "02:00:00:aa:00:01" # obligatoire, identique des deux côtés, différent du MAC matériel
+sonic_front_peer_link: PortChannel1
+sonic_front_peer_link_members: ["Eth1/25", "Eth1/26", "Eth1/27", "Eth1/28"]
+# Ports vers les compute et les F710 (un port par hôte et par rail), clés = inventory_hostname.
+# Champs name et description des modules sonic_*.
+sonic_front_ports:
+  fe-sw-a:
+    - { name: "Eth1/1", description: "c1 socket0 rail A" }
+    - { name: "Eth1/9", description: "f710-1 rail A" }
+    - { name: "Eth1/13", description: "login TCP sans PFC" }
+  fe-sw-b:
+    - { name: "Eth1/1", description: "c1 socket1 rail B" }
+    - { name: "Eth1/9", description: "f710-1 rail B" }

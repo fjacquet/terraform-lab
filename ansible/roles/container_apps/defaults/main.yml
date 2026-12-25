@@ -1,0 +1,2 @@
+# Each: name, image, and optionally after, ports, env, volumes, command.
+container_apps_list: []

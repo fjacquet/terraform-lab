@@ -1,0 +1,13 @@
+---
+# Le login reste hors du chemin RDMA : NFS/TCP, aucun réglage PFC/DSCP.
+# La gestion et le rail ne sont pas séparés sur cet exemple (un seul NIC) : rails_netplan_apply reste false.
+nic_queues: 8
+rails_check_numa: false
+nics:
+  - name: front
+    iface: ens1f0np0
+    rdma_dev: ""
+    address: "{{ login_ip }}"
+    numa: 0
+    irq_cpus: "0-15"
+    rdma: false

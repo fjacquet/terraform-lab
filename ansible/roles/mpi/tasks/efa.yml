@@ -1,0 +1,30 @@
+---
+# Only for aws_efa=true (see main.yml). Not run yet on a real EFA cluster: see docs/use-cases/hpc.md.
+- name: Disable ptrace protection (Libfabric shared memory uses CMA)
+  ansible.posix.sysctl:
+    name: kernel.yama.ptrace_scope
+    value: "0"
+    sysctl_file: /etc/sysctl.d/10-ptrace.conf
+    state: present
+    reload: true
+
+- name: Download the EFA installer
+  ansible.builtin.get_url:
+    url: "https://efa-installer.amazonaws.com/aws-efa-installer-{{ mpi_efa_installer_version }}.tar.gz"
+    dest: "/root/aws-efa-installer-{{ mpi_efa_installer_version }}.tar.gz"
+    checksum: "sha256:{{ mpi_efa_installer_sha256 }}"
+    mode: "0600"
+
+- name: Unpack the EFA installer
+  ansible.builtin.unarchive:
+    src: "/root/aws-efa-installer-{{ mpi_efa_installer_version }}.tar.gz"
+    dest: /root
+    remote_src: true
+    creates: /root/aws-efa-installer
+
+# The installer puts Libfabric and its own Open MPI 4.1 and 5 under /opt/amazon; it may ask for a reboot, which this lab never does by itself.
+- name: Install the EFA software
+  ansible.builtin.command: ./efa_installer.sh -y
+  args:
+    chdir: /root/aws-efa-installer
+    creates: /opt/amazon/efa/bin/fi_info

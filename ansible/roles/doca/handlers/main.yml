@@ -1,0 +1,10 @@
+---
+- name: Flag the DOCA reboot
+  ansible.builtin.file:
+    path: "{{ doca_reboot_marker }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve

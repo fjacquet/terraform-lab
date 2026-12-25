@@ -1,0 +1,11 @@
+---
+pxe_tftp_root: /srv/tftp
+pxe_http_root: /srv/pxe/http
+pxe_http_port: 8090 # 80 belongs to Traefik
+pxe_iso_name: ubuntu-live-server-amd64.iso
+pxe_ssh_public_key_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/id_ed25519.pub"
+# Documented signed GRUB for UEFI network boot (Ubuntu netboot guide); installed by grub-efi-amd64-signed.
+pxe_grub_source: /usr/lib/grub/x86_64-efi-signed/grubnetx64.efi.signed
+pxe_grub_binary: grubnetx64.efi.signed
+# No meaningful default, they come from the inventory (see preflight.yml):
+# pxe_interface, pxe_iso_url, pxe_iso_sha256, pxe_storage, pxe_identity_password_hash, cluster_gateway, cluster_nameservers

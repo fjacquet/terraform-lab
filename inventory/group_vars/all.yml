@@ -1,5 +1,0 @@
----
-win_domain: "ez-lab"
-dns_domain: "ez-lab.xyz"
-ansible_user: "ansible"
-# ansible_host: ec2-34-255-205-229.eu-west-1.compute.amazonaws.com

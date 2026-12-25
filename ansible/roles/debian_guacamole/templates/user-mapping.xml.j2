@@ -1,0 +1,23 @@
+{% macro connection(host, protocol, port, user) %}
+    <connection name="{{ host }}">
+      <protocol>{{ protocol }}</protocol>
+      <param name="hostname">{{ hostvars[host].private_ip }}</param>
+      <param name="port">{{ port }}</param>
+      <param name="username">{{ user }}</param>
+      <param name="password">{{ demo_password | e }}</param>
+{% if protocol == 'rdp' %}
+      <param name="ignore-cert">true</param>
+      <param name="resize-method">display-update</param>
+{% endif %}
+    </connection>
+{% endmacro %}
+<user-mapping>
+  <authorize username="demo" password="{{ demo_password | e }}">
+{% for host in groups['windows'] | sort %}
+{{ connection(host, 'rdp', 3389, 'ansible') -}}
+{% endfor %}
+{% for host in groups['linux'] | sort %}
+{{ connection(host, 'ssh', 22, 'demo') -}}
+{% endfor %}
+  </authorize>
+</user-mapping>

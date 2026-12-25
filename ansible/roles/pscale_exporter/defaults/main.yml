@@ -1,0 +1,9 @@
+---
+pscale_exporter_version: "0.19.3"
+pscale_exporter_listen: 127.0.0.1
+pscale_exporter_port: 9444
+# OneFS performance samples are about 30 s native; capacity changes slowly.
+pscale_exporter_interval: 30s
+pscale_exporter_timeout: 20s
+# The F710 cluster has a self-signed certificate until the site installs its own (same default as onefs_check).
+pscale_exporter_skip_certificate: true

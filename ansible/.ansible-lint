@@ -1,0 +1,4 @@
+---
+# Collections téléchargées par ansible-galaxy (code de Dell, hors périmètre)
+exclude_paths:
+  - collections/

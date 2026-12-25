@@ -1,0 +1,65 @@
+- name: Guacamole
+  hosts: guacamole
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../../versions.yaml
+  vars:
+    container_apps_list:
+      - name: guacd
+        image: docker.io/guacamole/guacd:{{ products.guacamole.version }}
+      - name: guacamole
+        image: docker.io/guacamole/guacamole:{{ products.guacamole.version }}
+        after: [guacd]
+        ports: ["127.0.0.1:8080:8080"]
+        env:
+          GUACD_HOSTNAME: guacd
+          # The image links every file of this folder into its own configuration: no database needed.
+          GUACAMOLE_HOME: /etc/guacamole
+        volumes: ["/etc/guacamole:/etc/guacamole:ro"]
+  roles:
+    - debian_guacamole
+    - container_apps
+    - role: traefik
+      vars:
+        traefik_pages: "{{ web_pages }}"
+  post_tasks:
+    - name: The web page answers
+      ansible.builtin.uri:
+        url: http://localhost:8080/guacamole/
+      register: guacamole_page
+      until: guacamole_page.status == 200
+      retries: 30
+      delay: 5
+
+    - name: The demo user can log in
+      ansible.builtin.uri:
+        url: http://localhost:8080/guacamole/api/tokens
+        method: POST
+        body_format: form-urlencoded
+        body:
+          username: demo
+          password: "{{ demo_password }}"
+      no_log: true
+
+    # Asked on the server itself: from outside, only allowed_ips gets an answer. curl refuses a certificate that is not real.
+    - name: It has its certificate
+      ansible.builtin.command:
+        argv:
+          - curl
+          - --silent
+          - --show-error
+          - --fail
+          - --output
+          - /dev/null
+          - "{{ '--insecure' if letsencrypt_staging else '--ssl-reqd' }}"
+          - --resolve
+          - "{{ guacamole_host }}:443:127.0.0.1"
+          - https://{{ guacamole_host }}/guacamole/
+      vars:
+        guacamole_host: "{{ (web_pages | selectattr('name', 'equalto', 'guacamole') | first).host }}"
+      register: guacamole_certificate
+      changed_when: false
+      until: guacamole_certificate.rc == 0
+      retries: 30
+      delay: 10

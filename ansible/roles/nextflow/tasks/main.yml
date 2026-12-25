@@ -1,0 +1,61 @@
+# Login only: the Slurm executor submits with sbatch from here; the task scripts are plain bash on the compute
+- name: Install Java (Nextflow needs 17+; 21 is the Ubuntu 26.04 LTS default) and git
+  ansible.builtin.apt:
+    name:
+      - openjdk-21-jre-headless
+      - git
+      - samtools # wgs-data.sh (WGS demo) reads the GIAB BAM and reference remotely
+      - curl
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Self-contained launcher from the GitHub release, pinned by checksum (no curl | bash)
+- name: Install Nextflow
+  ansible.builtin.get_url:
+    url: "https://github.com/nextflow-io/nextflow/releases/download/v{{ nextflow_version }}/nextflow-{{ nextflow_version }}-dist"
+    dest: /usr/local/bin/nextflow
+    checksum: "sha256:{{ nextflow_sha256 }}"
+    mode: "0755"
+
+- name: Create the Nextflow exercise directory on /shared
+  ansible.builtin.file:
+    path: /shared/nextflow
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0755"
+  become: "{{ nextflow_shared_become }}"
+
+- name: Copy the exercise pipeline and config
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/shared/nextflow/{{ item }}"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  become: "{{ nextflow_shared_become }}"
+  loop:
+    - hello.nf
+    - hello-container.nf
+    - nextflow.config
+    - wgs.nf
+    - wgs-arrow.py
+    - wgs-data.sh
+
+# Shallow (the full history is ~900 MB, the root disk was 8 GB before root_volume_gb) and not updated on later runs. Cloned as root, then handed to the user:
+# never become_user an unprivileged user (see CLAUDE.md)
+- name: Clone the Nextflow training repository to /shared
+  ansible.builtin.git:
+    repo: https://github.com/nextflow-io/training.git
+    dest: /shared/training
+    version: master
+    depth: 1
+    update: false
+  become: "{{ nextflow_shared_become }}"
+- name: Hand the training checkout to the user
+  ansible.builtin.file:
+    path: /shared/training
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    recurse: true
+  when: nextflow_shared_become | bool

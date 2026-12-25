@@ -1,0 +1,18 @@
+- name: Windows Admin Center
+  hosts: wac
+  gather_facts: false
+  tasks:
+    - name: Install it
+      chocolatey.chocolatey.win_chocolatey:
+        name: windows-admin-center
+
+    # 401 and 403 also mean that it runs: it asks who we are.
+    - name: The web page answers
+      ansible.windows.win_uri:
+        url: https://localhost/
+        validate_certs: false
+        status_code: [200, 401, 403]
+      register: wac_page
+      until: wac_page is succeeded
+      retries: 30
+      delay: 10

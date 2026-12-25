@@ -1,0 +1,40 @@
+# AWS answers DHCP itself: this server shows the role and its management, it gives no address on the demo network.
+- name: DHCP server
+  hosts: dhcp
+  gather_facts: false
+  become: true
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [DHCP]
+  tasks:
+    - name: Authorise it in the domain and create a sample scope
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Domain, [string]$Dns)
+          $name = "$env:COMPUTERNAME.$Domain"
+          $Ansible.Changed = $false
+          if ($name -notin (Get-DhcpServerInDC).DnsName) {
+            Add-DhcpServerSecurityGroup
+            Add-DhcpServerInDC -DnsName $name
+            # Tells Server Manager that the configuration is finished.
+            Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\ServerManager\Roles\12' -Name ConfigurationState -Value 2
+            $Ansible.Changed = $true
+          }
+          if (-not (Get-DhcpServerv4Scope | Where-Object Name -EQ 'demo')) {
+            Add-DhcpServerv4Scope -Name demo -StartRange 192.168.200.50 -EndRange 192.168.200.200 -SubnetMask 255.255.255.0
+            Set-DhcpServerv4OptionValue -ScopeId 192.168.200.0 -DnsDomain $Domain -DnsServer $Dns -Router 192.168.200.1 -Force
+            $Ansible.Changed = $true
+          }
+        parameters:
+          Domain: "{{ dns_suffix }}"
+          Dns: "{{ hostvars[groups['dc'][0]].private_ip }}"
+
+    - name: The service runs
+      ansible.windows.win_service:
+        name: DHCPServer
+        state: restarted
+      register: dhcp_service
+      changed_when: false
+      failed_when: dhcp_service.state != 'running'

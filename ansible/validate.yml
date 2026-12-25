@@ -1,0 +1,72 @@
+---
+# Last step of hpc.yml: stops at the first failure. Common part first, then the checks of the platform.
+
+- name: Cluster validation (Slurm, MPI, Podman, Nextflow)
+  hosts: login
+  gather_facts: false
+  tasks:
+    - name: Run validate.sh on the login
+      ansible.builtin.command: bash /shared/validate.sh
+      register: validate_sh
+      changed_when: false
+
+    - name: Show the PASS lines
+      ansible.builtin.debug:
+        msg: "{{ validate_sh.stdout_lines | select('match', '^PASS') | list }}"
+
+- name: Prometheus targets
+  ansible.builtin.import_playbook: validate_targets.yml
+
+# Physical only. Links are read from sysfs, without root. Expected values are hypotheses until measured on the machines.
+- name: Physical links (PCIe, MTU, RoCE) and RDMA mount
+  hosts: login:compute
+  gather_facts: false
+  vars:
+    validate_pcie_speed: "32.0 GT/s PCIe" # Gen5
+    validate_pcie_width: "16"
+  tasks:
+    - name: Read PCIe speed, width, MTU and RDMA port state of every RDMA rail
+      ansible.builtin.shell: |
+        set -o pipefail
+        cd /sys/class/net/{{ item.iface }}
+        cat device/current_link_speed device/current_link_width mtu /sys/class/infiniband/{{ item.rdma_dev }}/ports/1/state
+      args:
+        executable: /bin/bash
+      loop: "{{ nics | selectattr('rdma') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: validate_links
+      changed_when: false
+      check_mode: false
+      when: platform == 'physical'
+
+    - name: Each rail is PCIe Gen5 x16, at the cluster MTU, with an active RDMA port
+      ansible.builtin.assert:
+        that:
+          - item.stdout_lines[0] == validate_pcie_speed
+          - item.stdout_lines[1] == validate_pcie_width
+          - item.stdout_lines[2] | int == hpc_mtu
+          - "'ACTIVE' in item.stdout_lines[3]"
+        fail_msg: >-
+          {{ inventory_hostname }} {{ item.item.name }}: {{ item.stdout_lines }}
+          (expected {{ validate_pcie_speed }}, x{{ validate_pcie_width }}, MTU {{ hpc_mtu }}, ACTIVE)
+        quiet: true
+      loop: "{{ validate_links.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: platform == 'physical'
+
+    - name: /shared is mounted over RDMA
+      ansible.builtin.command: findmnt -no OPTIONS /shared
+      register: validate_shared
+      changed_when: false
+      check_mode: false
+      failed_when: "'proto=rdma' not in validate_shared.stdout"
+      when: platform == 'physical'
+
+- name: PowerScale (NFS RDMA, RoCE interfaces)
+  hosts: onefs
+  gather_facts: false
+  roles:
+    - role: onefs_check
+      when: platform == 'physical'

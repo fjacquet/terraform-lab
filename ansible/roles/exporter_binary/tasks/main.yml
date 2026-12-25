@@ -1,0 +1,42 @@
+---
+# Installs a Go exporter published as a tar.gz release asset (binary at the archive root) under /opt/<name>/<version>
+# and links it in /usr/local/bin. Inputs: exporter_binary_name, _version, _url (release base URL), _archive, _checksums, _user,
+# _restart_handler (the name of the calling role's restart handler, notified when the binary changed).
+- name: "System user of {{ exporter_binary_name }}"
+  ansible.builtin.user:
+    name: "{{ exporter_binary_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: "Release directory of {{ exporter_binary_name }}"
+  ansible.builtin.file:
+    path: "/opt/{{ exporter_binary_name }}/{{ exporter_binary_version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The checksum file comes from the same release as the archive: it proves the transfer, not the origin.
+- name: "Download {{ exporter_binary_name }}"
+  ansible.builtin.get_url:
+    url: "{{ exporter_binary_url }}/{{ exporter_binary_archive }}"
+    dest: "/opt/{{ exporter_binary_name }}/{{ exporter_binary_version }}/{{ exporter_binary_archive }}"
+    checksum: "sha256:{{ exporter_binary_url }}/{{ exporter_binary_checksums }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "Unpack {{ exporter_binary_name }}"
+  ansible.builtin.unarchive:
+    src: "/opt/{{ exporter_binary_name }}/{{ exporter_binary_version }}/{{ exporter_binary_archive }}"
+    dest: "/opt/{{ exporter_binary_name }}/{{ exporter_binary_version }}"
+    remote_src: true
+    creates: "/opt/{{ exporter_binary_name }}/{{ exporter_binary_version }}/{{ exporter_binary_name }}"
+
+- name: "Binary link of {{ exporter_binary_name }}"
+  ansible.builtin.file:
+    src: "/opt/{{ exporter_binary_name }}/{{ exporter_binary_version }}/{{ exporter_binary_name }}"
+    dest: "/usr/local/bin/{{ exporter_binary_name }}"
+    state: link
+  notify: "{{ exporter_binary_restart_handler }}"

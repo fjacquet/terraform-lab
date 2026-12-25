@@ -1,0 +1,310 @@
+# Evaluation licence: NetBackup installs without a licence file.
+- name: NetBackup primary server
+  hosts: nbu
+  become: true
+  gather_facts: false
+  vars:
+    linux_data_disks_mounts: {openv: /usr/openv, backups: /backups}
+    installers_role: nbu
+    nbu_name: "{{ inventory_hostname }}.{{ dns_suffix }}"
+  roles:
+    - linux_data_disks
+    - installers
+  tasks:
+    - name: Packages it needs
+      ansible.builtin.dnf:
+        name: [libaio, libXtst, nfs-utils, numactl, tar, wget, xorg-x11-xauth]
+
+    - name: Its own name, resolved without DNS
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: "\\s{{ nbu_name }}(\\s|$)"
+        line: "{{ private_ip }} {{ nbu_name }} {{ inventory_hostname }}"
+
+    - name: Group of the web services
+      ansible.builtin.group:
+        name: nbwebgrp
+
+    - name: Account of the web services
+      ansible.builtin.user:
+        name: nbwebsvc
+        group: nbwebgrp
+
+    - name: Account of the other services
+      ansible.builtin.user:
+        name: nbsvc
+        groups: [nbwebgrp]
+        append: true
+
+    - name: Limits it asks for
+      community.general.pam_limits:
+        domain: "*"
+        limit_type: "-"
+        limit_item: nofile
+        value: "64000"
+
+    - name: Kernel semaphores
+      ansible.posix.sysctl:
+        name: kernel.sem
+        value: 300 307200 32 1024
+
+    - name: Unpack it
+      ansible.builtin.unarchive:
+        src: /var/tmp/{{ installers_files.nbu | basename }}
+        dest: /backups
+        remote_src: true
+
+    - name: Find its packages
+      ansible.builtin.find:
+        paths: /backups
+        patterns: VRTSnbprimary.rpm
+        recurse: true
+      register: nbu_packages
+      failed_when: nbu_packages.matched != 1
+
+    # The demo user administers the web page, and lets this playbook create tokens for the clients.
+    - name: Answers to its questions
+      ansible.builtin.copy:
+        dest: /tmp/NBInstallAnswer.conf
+        mode: "0600"
+        content: |
+          SERVER={{ nbu_name }}
+          CLIENT_NAME={{ nbu_name }}
+          MACHINE_ROLE=PRIMARY
+          LICENSE=EVALUATION
+          SERVICE_USER=nbsvc
+          WEBSVC_USER=nbwebsvc
+          WEBSVC_GROUP=nbwebgrp
+          ACCEPT_EULA=yes
+          PROCEED_WITH_INSTALL=yes
+          RBAC_DOMAIN_TYPE=UNIXPWD
+          RBAC_DOMAIN_NAME={{ nbu_name }}
+          RBAC_PRINCIPAL_TYPE=USER
+          RBAC_PRINCIPAL_NAME=demo
+
+    # In the order of the installation guide.
+    - name: Install its packages
+      ansible.builtin.dnf:
+        name: "{{ nbu_packages.files[0].path | dirname }}/VRTS{{ item }}.rpm"
+        disable_gpg_check: true
+      loop: [nbpck, pbx, nbclt, nbclibs, nbjre, pddes, pddeu, pddea, nbcfg, postgresql, netbp, nbprimary, nbmqbrkr, nbweb, nbslibs]
+
+    - name: Its services run
+      ansible.builtin.command: /usr/openv/netbackup/bin/bpps -x
+      register: nbu_services
+      changed_when: false
+      until: "'nbwmc' in nbu_services.stdout and 'bprd' in nbu_services.stdout"
+      retries: 30
+      delay: 20
+
+# A client needs two things from its server: the fingerprint of its certificate authority and a one-day token.
+- name: Certificate authority of NetBackup
+  hosts: nbu
+  become: true
+  gather_facts: false
+  vars: &nbu_vars
+    nbu_name: "{{ groups['nbu'][0] }}.{{ dns_suffix }}"
+    nbu_ca: "{{ hostvars[groups['nbu'][0]].nbu_ca_answer }}"
+    nbu_new_token: "{{ hostvars[groups['nbu'][0]].nbu_token_answer }}"
+    nbu_fingerprint: "{{ nbu_ca.stdout | regex_search('([0-9A-F]{2}:){31}[0-9A-F]{2}') }}"
+    nbu_token: "{{ nbu_new_token.stdout | regex_search('\\b[A-Z]{16}\\b') }}"
+  tasks:
+    - name: Read its fingerprint
+      ansible.builtin.command: /usr/openv/netbackup/bin/nbcertcmd -listCACertDetails
+      register: nbu_ca_answer
+      changed_when: false
+      until: nbu_ca_answer.stdout is search('([0-9A-F]{2}:){31}')
+      retries: 30
+      delay: 20
+
+    - name: Answer the questions of the login command
+      ansible.builtin.dnf:
+        name: python3-pexpect
+
+    - name: Log in as the demo user
+      ansible.builtin.expect:
+        command: /usr/openv/netbackup/bin/bpnbat -login -logintype WEB
+        timeout: 120
+        responses:
+          (?i)broker.*: "{{ nbu_name }}"
+          (?i)port.*: "0"
+          (?i)type.*: unixpwd
+          (?i)domain.*: "{{ nbu_name }}"
+          (?i)(login name|user).*: demo
+          (?i)password.*: "{{ demo_password }}"
+          (?i)(y/n|yes/no).*: "y"
+      changed_when: false
+      no_log: true
+
+    - name: Create a token for the clients
+      ansible.builtin.command:
+        argv:
+          - /usr/openv/netbackup/bin/nbcertcmd
+          - -createToken
+          - -name
+          - demo-{{ lookup('pipe', 'date +%s') }}
+          - -maxUses
+          - "{{ [groups['backup_clients'] | length, 1] | max }}"
+          - -validFor
+          - 1D
+      register: nbu_token_answer
+      changed_when: false
+      failed_when: nbu_token_answer.rc != 0 or nbu_token_answer.stdout is not search('\\b[A-Z]{16}\\b')
+      no_log: true
+
+- name: NetBackup client on Linux
+  hosts: backup_clients:&linux:!nbu
+  become: true
+  gather_facts: true
+  vars:
+    <<: *nbu_vars
+    installers_role: nbu-linux
+  roles:
+    - installers
+  tasks:
+    - name: Folder of the package
+      ansible.builtin.file:
+        path: /var/tmp/netbackup
+        state: directory
+        mode: "0700"
+
+    - name: Unpack it
+      ansible.builtin.unarchive:
+        src: /var/tmp/{{ installers_files[installers_role] | basename }}
+        dest: /var/tmp/netbackup
+        remote_src: true
+        creates: /usr/openv/netbackup/bin/bpcd
+
+    - name: Answers to its questions
+      ansible.builtin.copy:
+        dest: /tmp/NBInstallAnswer.conf
+        mode: "0600"
+        content: |
+          SERVER={{ nbu_name }}
+          CLIENT_NAME={{ inventory_hostname }}.{{ dns_suffix }}
+          MACHINE_ROLE=CLIENT
+          CA_CERTIFICATE_FINGERPRINT={{ nbu_fingerprint }}
+          AUTHORIZATION_TOKEN={{ nbu_token }}
+          ACCEPT_EULA=yes
+          PROCEED_WITH_INSTALL=yes
+      no_log: true
+
+    - name: Red Hat
+      when: ansible_facts.os_family == 'RedHat'
+      block:
+        - name: Find its packages
+          ansible.builtin.find:
+            paths: /var/tmp/netbackup
+            patterns: VRTSnbclt.rpm
+            recurse: true
+          register: nbu_client_packages
+
+        - name: Install its packages, in the order of the installation guide
+          ansible.builtin.dnf:
+            name: "{{ nbu_client_packages.files | map(attribute='path') | select('search', '/Linux/RedHat') | first | dirname }}/VRTS{{ item }}.rpm"
+            disable_gpg_check: true
+          loop: [nbpck, pbx, nbclt, nbclibs, pddeu, pddea, nbcfg]
+
+    # The guide only allows its own script here. Without a terminal, an unexpected question fails instead of waiting.
+    - name: Debian
+      when: ansible_facts.os_family == 'Debian'
+      block:
+        - name: Find the installation script
+          ansible.builtin.find:
+            paths: /var/tmp/netbackup
+            patterns: install
+            depth: 2
+            recurse: true
+          register: nbu_client_script
+          failed_when: nbu_client_script.matched < 1
+
+        - name: Install it
+          ansible.builtin.command:
+            cmd: "{{ nbu_client_script.files[0].path }}"
+            chdir: "{{ nbu_client_script.files[0].path | dirname }}"
+            creates: /usr/openv/netbackup/bin/bpcd
+          async: 3600
+          poll: 15
+
+    - name: Remove the token
+      ansible.builtin.file:
+        path: /tmp/NBInstallAnswer.conf
+        state: absent
+
+- name: NetBackup client on Windows
+  hosts: backup_clients:&windows:!nbu
+  gather_facts: false
+  vars:
+    <<: *nbu_vars
+    installers_role: nbu-windows
+    nbu_windows_answers:
+      APPLICATION_FOLDER: C:\Program Files\Cohesity NetBackup
+      CLIENT: "{{ inventory_hostname }}.{{ dns_suffix }}"
+      PRIMARYSERVER: "{{ nbu_name }}"
+      CA_CERTIFICATE_FINGERPRINT: "{{ nbu_fingerprint }}"
+      AUTHORIZATION_TOKEN: "{{ nbu_token }}"
+      VCREDIST_RESTART_PREFERENCE: PROCEED
+  roles:
+    - installers
+  tasks:
+    - name: Unpack it
+      community.windows.win_unzip:
+        src: C:\installers\{{ installers_files[installers_role] | basename }}
+        dest: C:\installers\netbackup
+        creates: C:\ProgramData\netbackup-unpacked.done
+
+    - name: Remember that it ended
+      ansible.windows.win_copy:
+        content: ""
+        dest: C:\ProgramData\netbackup-unpacked.done
+
+    - name: Find the silent installation script
+      ansible.windows.win_find:
+        paths: C:\installers\netbackup
+        patterns: silentclient.cmd
+        recurse: true
+      register: nbu_silent
+      failed_when: nbu_silent.matched < 1
+
+    # The script must keep its name, or it ignores the token.
+    - name: Write our answers in it
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Path, [hashtable]$Answers)
+          $Ansible.Changed = $false
+          Set-ItemProperty $Path -Name IsReadOnly -Value $false
+          $lines = Get-Content $Path
+          foreach ($name in $Answers.Keys) {
+            $pattern = "^\s*SET\s+$name\s*="
+            if (-not ($lines -match $pattern)) { throw "$name is not in silentclient.cmd" }
+            $answer = "SET $name=$($Answers[$name])"
+            $lines = $lines | ForEach-Object { if ($_ -match $pattern) { $answer } else { $_ } }
+          }
+          Set-Content $Path $lines -Encoding ascii
+        parameters:
+          Path: "{{ nbu_silent.files[0].path }}"
+          Answers: "{{ nbu_windows_answers }}"
+      no_log: true
+
+    - name: Install it
+      ansible.windows.win_command: cmd.exe /c silentclient.cmd
+      args:
+        chdir: "{{ nbu_silent.files[0].path | win_dirname }}"
+        creates: C:\Program Files\Cohesity NetBackup\NetBackup\bin\bpcd.exe
+      async: 3600
+      poll: 15
+
+- name: The server reaches every client
+  hosts: nbu
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Open a connection to each
+      ansible.builtin.command: /usr/openv/netbackup/bin/admincmd/bptestbpcd -client {{ item }}.{{ dns_suffix }}
+      loop: "{{ groups['backup_clients'] | difference(groups['nbu']) }}"
+      register: nbu_reach
+      changed_when: false
+      until: nbu_reach.rc == 0
+      retries: 10
+      delay: 15

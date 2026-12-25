@@ -1,0 +1,21 @@
+# Read on the root authority itself: playbooks run one by one and remember nothing.
+- name: Read the root certificate and revocation list
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      param([string]$Name)
+      $Ansible.Changed = $false
+      $folder = 'C:\Windows\System32\CertSrv\CertEnroll'
+      certutil.exe -f -ca.cert "$folder\$Name.crt" | Out-Null
+      $Ansible.Result = @{
+        crt = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$folder\$Name.crt"))
+        crl = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$folder\$Name.crl"))
+      }
+    parameters:
+      Name: "{{ pki_root_name }}"
+  delegate_to: "{{ groups['pki_rca'][0] }}"
+  become: false
+  register: pki_root_files
+  until: pki_root_files is succeeded and pki_root_files.result.crl | length > 0
+  retries: 12
+  delay: 10

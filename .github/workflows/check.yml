@@ -1,0 +1,27 @@
+# Offline checks only: no AWS credentials, nothing is ever deployed from here.
+name: Check
+"on":
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "0 6 1 * *" # monthly: notices versions that come close to their end of support
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Not actions/checkout: it stops on `stash`, a submodule without an address. Full depth: gitleaks reads the history.
+      - run: |
+          git init --quiet .
+          git fetch --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+      # Installs the versions pinned in mise.toml.
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - run: uv sync --locked
+      - run: scripts/check.sh

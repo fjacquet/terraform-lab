@@ -1,0 +1,54 @@
+- name: Federation service
+  hosts: adfs
+  gather_facts: false
+  become: true
+  vars:
+    adfs_name: adfs.{{ dns_suffix }}
+    adfs_account: svc-adfs
+  roles:
+    - role: win_features
+      vars:
+        win_features_wanted: [ADFS-Federation]
+  tasks:
+    - name: Service account
+      microsoft.ad.user:
+        name: "{{ adfs_account }}"
+        password: "{{ demo_password }}"
+        password_never_expires: true
+        update_password: when_changed
+
+    - name: Name of the service
+      ansible.windows.win_dns_record:
+        computer_name: "{{ groups['dc'][0] }}"
+        zone: "{{ dns_suffix }}"
+        name: adfs
+        type: A
+        value: "{{ hostvars[groups['adfs'][0]].private_ip }}"
+
+    - name: Create the farm with a self-signed certificate
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Name, [string]$Account, [string]$Password)
+          $Ansible.Changed = (Get-Service adfssrv).Status -ne 'Running'
+          if ($Ansible.Changed) {
+            $certificate = New-SelfSignedCertificate -DnsName $Name -CertStoreLocation Cert:\LocalMachine\My
+            $login = [pscredential]::new($Account, (ConvertTo-SecureString $Password -AsPlainText -Force))
+            Install-AdfsFarm -FederationServiceName $Name -FederationServiceDisplayName $Name `
+              -CertificateThumbprint $certificate.Thumbprint -ServiceAccountCredential $login | Out-Null
+          }
+        parameters:
+          Name: "{{ adfs_name }}"
+          Account: "{{ domain_netbios_name }}\\{{ adfs_account }}"
+          Password: "{{ demo_password }}"
+      when: inventory_hostname == groups['adfs'][0]
+      no_log: true
+
+    - name: The federation metadata can be read
+      ansible.windows.win_uri:
+        url: https://{{ adfs_name }}/FederationMetadata/2007-06/FederationMetadata.xml
+        validate_certs: false
+      register: adfs_metadata
+      until: adfs_metadata is succeeded
+      retries: 30
+      delay: 10

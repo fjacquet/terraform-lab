@@ -1,0 +1,10 @@
+- name: Name server
+  ansible.builtin.include_tasks: dns.yml
+
+- name: Join the domain
+  microsoft.ad.membership:
+    state: domain
+    dns_domain_name: "{{ dns_suffix }}"
+    domain_admin_user: "{{ domain_admin }}"
+    domain_admin_password: "{{ demo_password }}"
+    reboot: true

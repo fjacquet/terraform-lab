@@ -1,0 +1,8 @@
+# Controller first (login play), then slurmd (compute play): see hpc.yml
+- name: Controller tasks
+  ansible.builtin.include_tasks: controller.yml
+  when: inventory_hostname in groups['login']
+
+- name: Node tasks
+  ansible.builtin.include_tasks: node.yml
+  when: inventory_hostname in groups['compute']
