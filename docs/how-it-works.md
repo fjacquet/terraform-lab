@@ -48,7 +48,8 @@ flowchart TB
 - Each server gets firewall rules for what it is and for its role. A rule exists only when both sides are in the demo:
   [firewall](firewall.md).
 - Everything carries the labels `Demo`, `Customer`, `Owner` and `Expires`.
-- Each demo has its own memory in OpenTofu, called a workspace: two demos never touch each other.
+- Each demo has its own memory in OpenTofu, called a workspace, and its own tunnel: you can build two at
+  the same time, they never touch each other.
 
 ## Where things are
 

@@ -1,9 +1,12 @@
 """Templates of the physical roles rendered locally from the example inventory (no machine is touched)."""
 
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+import jinja2
+import pytest
 import yaml
 from conftest import PHYSICAL_HOSTS
 
@@ -125,4 +128,36 @@ def test_prolog_drains_with_a_reason_and_uses_the_node_name(tmp_path):
     prolog = (tmp_path / "c1.prolog.sh").read_text()
     assert (
         "SLURMD_NODENAME" in prolog and "state=drain" in prolog and "exit 1" in prolog
+    )
+
+
+@pytest.mark.parametrize(
+    ("installed", "package", "accepted"),
+    [
+        ("linux-image-generic installed", "doca-ofed-generic", True),
+        (
+            "linux-image-generic-hwe-26.04 installed",
+            "doca-ofed-generic-hwe-26.04",
+            True,
+        ),
+        ("linux-image-generic-hwe-26.04 installed", "doca-ofed-generic", False),
+        ("linux-image-generic installed", "doca-ofed-generic-hwe-26.04", False),
+        ("linux-image-generic-hwe-26.04 config-files", "doca-ofed-generic", True),
+    ],
+)
+def test_kernel_flavor_comes_from_the_package_not_from_uname(
+    installed, package, accepted
+):
+    tasks = yaml.safe_load((ANSIBLE / "roles/host_base/tasks/main.yml").read_text())
+    check = next(t for t in tasks if t["name"] == "Kernel flavor matches doca_package")
+    environment = jinja2.Environment()
+    environment.tests["search"] = lambda text, pattern: bool(re.search(pattern, text))
+    holds = environment.compile_expression(check["ansible.builtin.assert"]["that"])
+    assert (
+        holds(
+            doca_package=package,
+            ansible_facts={"kernel": "7.0.0-31-generic"},
+            host_base_kernels={"stdout": f"{installed}\n"},
+        )
+        == accepted
     )

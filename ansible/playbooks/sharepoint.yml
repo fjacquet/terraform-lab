@@ -64,23 +64,36 @@
           Import-Module SharePointServer -ErrorAction SilentlyContinue
           $secret = ConvertTo-SecureString $Password -AsPlainText -Force
           $login = [pscredential]::new($Account, $secret)
-          $Ansible.Changed = -not (Get-SPFarm -ErrorAction SilentlyContinue)
-          if ($Ansible.Changed) {
+          $Ansible.Changed = $false
+          if (-not (Get-SPFarm -ErrorAction SilentlyContinue)) {
             New-SPConfigurationDatabase -DatabaseServer $Sql -DatabaseName SP_Config `
               -AdministrationContentDatabaseName SP_Admin -Passphrase $secret -FarmCredentials $login `
               -LocalServerRole SingleServerFarm
+            $Ansible.Changed = $true
+          }
+          # The farm exists from its first step on. This file says that the others ended too.
+          $ready = 'C:\installers\sharepoint-farm.done'
+          if (-not (Test-Path $ready)) {
             Install-SPHelpCollection -All
             Initialize-SPResourceSecurity
             Install-SPService
             Install-SPFeature -AllExistingFeatures -Force | Out-Null
-            New-SPCentralAdministration -Port 2016 -WindowsAuthProvider NTLM
+            $sites = Get-SPWebApplication -IncludeCentralAdministration -ErrorAction SilentlyContinue
+            if (-not ($sites | Where-Object IsAdministrationWebApplication)) {
+              New-SPCentralAdministration -Port 2016 -WindowsAuthProvider NTLM
+            }
             Install-SPApplicationContent
+            New-Item $ready -ItemType File -Force | Out-Null
+            $Ansible.Changed = $true
           }
           if (-not (Get-SPWebApplication -ErrorAction SilentlyContinue)) {
             $pool = New-SPManagedAccount -Credential $login -ErrorAction SilentlyContinue
             if (-not $pool) { $pool = Get-SPManagedAccount $Account }
             New-SPWebApplication -Name demo -Port 80 -Url $Url -ApplicationPool demo -ApplicationPoolAccount $pool `
               -AuthenticationProvider (New-SPAuthenticationProvider) | Out-Null
+            $Ansible.Changed = $true
+          }
+          if (-not (Get-SPSite $Url -ErrorAction SilentlyContinue)) {
             New-SPSite -Url $Url -Name demo -Template STS#3 -OwnerAlias $Account | Out-Null
             $Ansible.Changed = $true
           }

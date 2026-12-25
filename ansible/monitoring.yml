@@ -75,6 +75,7 @@ grafana_ini:
     root_url: "{{ ('https://' ~ traefik_domain) if (traefik_domain | default('') | length > 0) else 'http://127.0.0.1:3000' }}"
   security:
     admin_user: admin
+    # Without # or ;, refused earlier. No quotes here: the role also logs in with this very value.
     admin_password: "{{ monitoring_grafana_admin_password }}"
 grafana_datasources:
   - name: Prometheus

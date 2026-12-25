@@ -53,5 +53,6 @@ def test_private_linux_goes_through_the_bastion(seen):
 def test_windows(seen):
     assert seen["dc-0"]["ansible_port"] == seen["mgmt-0"]["ansible_port"] == 5986
     assert seen["dc-0"]["ansible_password"] == PASSWORD
+    # 1234 is for a tunnel opened by hand: the demo command gives its own port.
     assert seen["dc-0"]["ansible_psrp_proxy"] == "socks5h://localhost:1234"
     assert not seen["mgmt-0"]["ansible_psrp_proxy"]

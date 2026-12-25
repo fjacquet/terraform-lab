@@ -5,6 +5,7 @@ The functions below only describe steps. run() and capture() are the only places
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -22,7 +23,8 @@ SETTINGS = (
     "jsonencode({ allowed_ips = var.allowed_ips, expires = var.expires, "
     "playbooks = { for role, entry in local.catalogue : role => entry.playbook }, "
     "installers = [for product in local.needed_installers : var.installers[product]], "
-    "installers_bucket = var.installers_bucket, aws_profile = var.aws_profile })"
+    "installers_bucket = var.installers_bucket, aws_profile = var.aws_profile, "
+    "demo_password = var.demo_password })"
 )
 
 
@@ -30,16 +32,20 @@ SETTINGS = (
 class Step:
     cmd: tuple[str, ...]
     cwd: Path
+    env: tuple[tuple[str, str], ...] = ()
 
 
 def run(step: Step) -> int:
-    return subprocess.run(step.cmd, cwd=step.cwd, check=False).returncode
+    return subprocess.run(
+        step.cmd, cwd=step.cwd, env=os.environ | dict(step.env), check=False
+    ).returncode
 
 
 def capture(step: Step, stdin: str = "") -> str:
     done = subprocess.run(
         step.cmd,
         cwd=step.cwd,
+        env=os.environ | dict(step.env),
         input=stdin,
         stdout=subprocess.PIPE,
         text=True,
@@ -56,7 +62,8 @@ def run_all(steps: Iterable[Step]) -> int:
 
 
 def tofu(demo: Demo, *args: str) -> Step:
-    return Step(("tofu", *args), demo.root / "tf")
+    """In the workspace of the demo, created if needed. The selected one is shared by every terminal."""
+    return Step(("tofu", *args), demo.root / "tf", (("TF_WORKSPACE", demo.name),))
 
 
 def beside_python(tool: str) -> str:
@@ -65,18 +72,16 @@ def beside_python(tool: str) -> str:
 
 
 def playbook(demo: Demo, path: str, *extra: str) -> Step:
-    vault = demo.vault_password_file
+    # On AWS the secrets of the physical platform would replace the demo password.
+    vault = demo.vault_password_file if demo.physical else None
+    secrets = demo.physical and (demo.root / "ansible/vault.yml").is_file()
     return Step(
         (
             beside_python("ansible-playbook"),
             path,
             *("-i", demo.inventory),
             *(("--vault-password-file", str(vault)) if vault else ()),
-            *(
-                ("-e", "@vault.yml")
-                if (demo.root / "ansible/vault.yml").is_file()
-                else ()
-            ),
+            *(("-e", "@vault.yml") if secrets else ()),
             *extra,
         ),
         demo.root / "ansible",
@@ -98,9 +103,9 @@ def init(demo: Demo) -> tuple[Step, ...]:
     return () if (demo.root / "tf/.terraform").is_dir() else (tofu(demo, "init"),)
 
 
-def workspace(demo: Demo) -> Step:
-    """One per demo: without it, a demo would be compared with the servers of another."""
-    return tofu(demo, "workspace", "select", "-or-create=true", demo.name)
+def existing_workspace(demo: Demo) -> Step:
+    """Fails when the demo was never built. OpenTofu refuses TF_WORKSPACE for this one."""
+    return Step(("tofu", "workspace", "select", demo.name), demo.root / "tf")
 
 
 def approve(yes: bool) -> tuple[str, ...]:
@@ -130,7 +135,9 @@ def checked_settings(demo: Demo) -> dict:
     address = config.public_ip()
     for warning in config.warnings(settings, address, date.today()):
         print(f"warning: {warning}", file=sys.stderr)
-    if refusals := config.refusals(settings, demo.root / "ansible", address):
+    if refusals := config.refusals(
+        settings, demo.root / "ansible", address, config.built_password(demo)
+    ):
         raise DemoError("; ".join(refusals))
     return settings
 
@@ -148,9 +155,11 @@ def configure(demo: Demo) -> int:
         if out["needs_tunnel"]
         else nullcontext()
     )
-    with way_in:
+    with way_in as port:
+        extra = ("-e", f"tunnel_port={port}") if port else ()
         code = run_all(
-            playbook(demo, path) for path in ("playbooks/base.yml", *out["playbooks"])
+            playbook(demo, path, *extra)
+            for path in ("playbooks/base.yml", *out["playbooks"])
         )
     if code == 0:
         print(
@@ -175,7 +184,6 @@ def validate(demo: Demo) -> int:
     return run_all(
         (
             tofu(demo, "validate"),
-            workspace(demo),
             tofu(demo, "plan", f"-var-file={demo.tfvars}"),
         )
     )
@@ -199,7 +207,6 @@ def build(demo: Demo, yes: bool, reinstall: str | None) -> int:
     return run_all(
         (
             *look_for_installers(demo, settings),
-            workspace(demo),
             tofu(demo, "apply", *approve(yes), f"-var-file={demo.tfvars}"),
         )
     ) or configure(demo)
@@ -211,7 +218,7 @@ def destroy(demo: Demo, yes: bool) -> int:
     code = run_all(
         (
             *init(demo),
-            tofu(demo, "workspace", "select", demo.name),
+            existing_workspace(demo),
             tofu(demo, "destroy", *approve(yes), f"-var-file={demo.tfvars}"),
         )
     )
@@ -236,7 +243,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     }
     for verb, sub in parsers.items():
         sub.add_argument("name", help="demos/<name>.tfvars, or physical")
-        sub.add_argument("--vault-password-file", type=Path)
+        sub.add_argument("--vault-password-file", type=Path, help="physical only")
         if verb != "validate":
             sub.add_argument("--yes", action="store_true", help="do not ask")
     parsers["build"].add_argument(

@@ -140,3 +140,11 @@ def test_playbook_all_vars_never_collide_with_an_inventory():
     assert common
     assert not common & physical
     assert not common & aws
+
+
+def test_grafana_password_that_would_be_cut_short_is_refused(inv):
+    with_secrets(inv)
+    edit(inv / "group_vars/all/vault.yml", "password: pw5", 'password: "pw#5"')
+    code, out = preflight(inv / "hosts.yml")
+    assert code != 0 and "starts a comment" in out
+    assert "pw#5" not in out

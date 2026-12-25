@@ -59,6 +59,19 @@ INVENTORY = {
             "dns_suffix": "ez-lab.xyz",
             "bastion_ip": "198.51.100.9",
             "ssh_private_key": "/keys/demo",
+            "aws_profile": "default",
+            "installers_bucket": "vendor-files",
+            "installers_files": {},
+            "sharepoint_product_key": "",
+            "letsencrypt_staging": False,
+            "vault_tailscale_authkey": "",
+            "web_pages": [
+                {
+                    "name": "guacamole",
+                    "host": "guacamole.198-51-100-9.sslip.io",
+                    "url": "http://127.0.0.1:8080",
+                }
+            ],
         },
         "children": {group: {"hosts": hosts} for group, hosts in HOSTS.items()}
         | {
@@ -67,6 +80,21 @@ INVENTORY = {
         },
     }
 }
+
+
+def tasks_in(node):
+    """Every mapping of a YAML document, blocks included."""
+    if isinstance(node, dict):
+        yield node
+    children = (
+        node.values()
+        if isinstance(node, dict)
+        else node
+        if isinstance(node, list)
+        else ()
+    )
+    for child in children:
+        yield from tasks_in(child)
 
 
 def inventory(folder: Path) -> Path:

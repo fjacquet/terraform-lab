@@ -128,7 +128,7 @@ variable "demo_password" {
   default     = "NotS0S3cr3t!"
   description = "The one password of the demo. Public in git: use it nowhere else."
 
-  # These characters would break the Windows boot script or the inventory.
+  # These characters mean something in the Windows boot script, the inventory, systemd (% and \) or Grafana (# and ;).
   # Windows refuses an account whose password has fewer than three kinds of characters.
   validation {
     condition = length([
@@ -138,8 +138,8 @@ variable "demo_password" {
   }
 
   validation {
-    condition     = length(var.demo_password) >= 12 && !can(regex("['\"$` ]", var.demo_password))
-    error_message = "demo_password needs 12 characters or more, without quotes, $, backticks or spaces."
+    condition     = length(var.demo_password) >= 12 && !can(regex("['\"$` %\\\\#;]", var.demo_password))
+    error_message = "demo_password needs 12 characters or more, without quotes, spaces, $, %, #, ;, backticks or backslashes."
   }
 }
 
@@ -208,6 +208,13 @@ variable "sharepoint_product_key" {
     condition     = !contains(keys(local.roles), "sharepoint") || can(regex("^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$", var.sharepoint_product_key))
     error_message = "sharepoint needs sharepoint_product_key, five groups of five characters."
   }
+}
+
+variable "tailscale_authkey" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "HPC only: Tailscale key for the login server. Empty: no Tailscale."
 }
 
 variable "letsencrypt_staging" {

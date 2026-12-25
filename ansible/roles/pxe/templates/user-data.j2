@@ -30,4 +30,8 @@ autoinstall:
         nameservers:
           addresses: {{ cluster_nameservers | to_json }}
   storage: {{ pxe_storage | to_json }}
+  # Ansible connects with a key and becomes root without a password.
+  late-commands:
+    - echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-ansible
+    - chmod 440 /target/etc/sudoers.d/90-ansible
   shutdown: reboot

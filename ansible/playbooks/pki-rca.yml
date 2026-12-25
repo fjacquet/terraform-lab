@@ -30,11 +30,15 @@
         script: |
           param([string]$Name, [string]$Url)
           $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'
-          $Ansible.Changed = -not (Get-ItemProperty $key -Name Active -ErrorAction SilentlyContinue).Active
-          if ($Ansible.Changed) {
+          # The authority exists from its first step on. This file says that the others ended too.
+          $ready = 'C:\ProgramData\root-authority.done'
+          $Ansible.Changed = -not (Test-Path $ready)
+          if (-not (Get-ItemProperty $key -Name Active -ErrorAction SilentlyContinue).Active) {
             Install-AdcsCertificationAuthority -CAType StandaloneRootCA -CACommonName $Name -KeyLength 4096 `
               -HashAlgorithmName SHA512 -CryptoProviderName 'RSA#Microsoft Software Key Storage Provider' `
               -ValidityPeriod Years -ValidityPeriodUnits 20 -Force | Out-Null
+          }
+          if ($Ansible.Changed) {
             Get-CACrlDistributionPoint | Remove-CACrlDistributionPoint -Force | Out-Null
             Add-CACrlDistributionPoint -Uri 'C:\Windows\System32\CertSrv\CertEnroll\%3%8.crl' -PublishToServer -Force | Out-Null
             Add-CACrlDistributionPoint -Uri "$Url/%3%8.crl" -AddToCertificateCdp -Force | Out-Null
@@ -48,6 +52,7 @@
             Restart-Service certsvc
             Start-Sleep -Seconds 10
             certutil.exe -crl | Out-Null
+            New-Item $ready -ItemType File -Force | Out-Null
           }
         parameters:
           Name: "{{ pki_root_name }}"

@@ -1,8 +1,6 @@
 # The Ansible inventory, for every role: one group per role, plus linux, windows and domain.
 locals {
-  web_pages           = local.pages
-  letsencrypt_staging = var.letsencrypt_staging
-  bastion_ip          = try(module.servers["guacamole"].servers[0].public_ip, null)
+  bastion_ip = try(module.servers["guacamole"].servers[0].public_ip, null)
 
   role_hosts = {
     for role, entry in local.catalogue : entry.group => {
@@ -47,6 +45,10 @@ resource "local_file" "inventory" {
         installers_bucket      = var.installers_bucket
         installers_files       = var.installers
         sharepoint_product_key = var.sharepoint_product_key
+        web_pages              = local.pages
+        letsencrypt_staging    = var.letsencrypt_staging
+        # This name, because ansible/group_vars/all.yml beats every inventory.
+        vault_tailscale_authkey = var.tailscale_authkey
       }
       children = merge(
         local.role_hosts,

@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import jinja2
 import yaml
 from conftest import physical_inventory
 
@@ -110,3 +111,25 @@ def test_user_data_is_valid_yaml_with_the_node_identity_and_static_network(tmp_p
         "10.20.0.12/24"
     ]
     assert data["storage"]["layout"]["name"] == "lvm" and data["shutdown"] == "reboot"
+
+
+def test_ansible_can_become_root_on_a_new_node(tmp_path):
+    data = yaml.safe_load((render(tmp_path) / "c2.user-data").read_text())[
+        "autoinstall"
+    ]
+    commands = "\n".join(data["late-commands"])
+    assert "ubuntu ALL=(ALL) NOPASSWD:ALL" in commands
+    assert "chmod 440 /target/etc/sudoers.d/" in commands
+
+
+def test_mac_without_letters_needs_no_second_file():
+    tasks = yaml.safe_load((PXE / "tasks/main.yml").read_text())
+    link = next(
+        t for t in tasks if t.get("ansible.builtin.file", {}).get("state") == "link"
+    )
+    holds = jinja2.Environment().compile_expression(link["when"])
+    nodes = {
+        "digits": {"mgmt_mac": "02:00:00:00:00:01"},
+        "letters": {"mgmt_mac": "02:AB:00:00:00:01"},
+    }
+    assert [holds(item=name, hostvars=nodes) for name in nodes] == [False, True]

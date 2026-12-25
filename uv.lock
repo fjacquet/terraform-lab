@@ -1218,6 +1218,7 @@ dependencies = [
     { name = "netaddr" },
     { name = "pypsrp" },
     { name = "pysocks" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -1240,6 +1241,7 @@ requires-dist = [
     { name = "netaddr", specifier = ">=1.3.0" },
     { name = "pypsrp", specifier = ">=0.10.0" },
     { name = "pysocks", specifier = ">=1.7.1" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
 ]
 
 [package.metadata.requires-dev]

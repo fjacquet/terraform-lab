@@ -1,13 +1,18 @@
 # Smallest first, so that letters do not depend on the order AWS attaches disks in: D:, then E:.
-- name: Format the new disks
+- name: Format the disks that are not ready
   ansible.windows.win_powershell:
     error_action: stop
     script: |
-      $new = Get-Disk | Where-Object PartitionStyle -EQ 'RAW' | Sort-Object Size
-      $Ansible.Changed = [bool]$new
-      foreach ($disk in $new) {
+      $Ansible.Changed = $false
+      # Step by step: an interrupted run may have left a disk without partition, or a partition without file system.
+      foreach ($disk in Get-Disk | Where-Object { -not ($_.IsBoot -or $_.IsSystem) } | Sort-Object Size) {
         if ($disk.IsOffline) { $disk | Set-Disk -IsOffline $false }
-        $disk | Initialize-Disk -PartitionStyle GPT -PassThru |
-          New-Partition -UseMaximumSize -AssignDriveLetter |
-          Format-Volume -FileSystem NTFS -Confirm:$false | Out-Null
+        if ($disk.PartitionStyle -eq 'RAW') { $disk | Initialize-Disk -PartitionStyle GPT }
+        $partition = $disk | Get-Partition | Where-Object Type -EQ 'Basic'
+        if (-not $partition) { $partition = $disk | New-Partition -UseMaximumSize -AssignDriveLetter }
+        $volume = $partition | Get-Volume
+        if (-not $volume.FileSystem -or $volume.FileSystem -eq 'RAW') {
+          $volume | Format-Volume -FileSystem NTFS -Confirm:$false | Out-Null
+          $Ansible.Changed = $true
+        }
       }

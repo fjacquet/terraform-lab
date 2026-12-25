@@ -1,0 +1,39 @@
+---
+# A reboot is needed when the running kernel lacks iommu=pt (GRUB changed), when the system asks for one,
+# or when DOCA was installed (marker file left by the doca role, so a later run remembers it).
+- name: Read the running kernel command line
+  ansible.builtin.slurp:
+    src: /proc/cmdline
+  register: host_reboot_cmdline
+
+- name: Does the system ask for a reboot
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: host_reboot_flag
+
+- name: Did the doca role flag a reboot
+  ansible.builtin.stat:
+    path: "{{ doca_reboot_marker | default('/var/lib/hpc-doca-reboot-needed') }}"
+  register: host_reboot_doca
+
+- name: Decide
+  ansible.builtin.set_fact:
+    host_reboot_needed: >-
+      {{ 'iommu=pt' not in (host_reboot_cmdline.content | b64decode)
+      or host_reboot_flag.stat.exists
+      or host_reboot_doca.stat.exists }}
+
+# Without the DOCA drivers and the rails, mounting /shared would hang.
+- name: Stop when the storage needs the reboot and it is not allowed
+  ansible.builtin.fail:
+    msg: >-
+      {{ inventory_hostname }}: reboot needed to load the DOCA drivers and hpc_allow_reboot=false.
+      Reboot it yourself, or set hpc_allow_reboot: true, then build again.
+  when: host_reboot_doca.stat.exists and not (hpc_allow_reboot | bool)
+
+- name: Reboot needed but not allowed
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: reboot needed (iommu=pt or kernel) and hpc_allow_reboot=false.
+      Drain the node, reboot it, then run validate.yml.
+  when: host_reboot_needed | bool and not (hpc_allow_reboot | bool)

@@ -12,12 +12,24 @@
         error_action: stop
         script: |
           param([string]$Domain, [string]$Prefix)
-          $Ansible.Changed = -not (Get-GPO -All -Domain $Domain | Where-Object DisplayName -Like "$Prefix*")
-          if ($Ansible.Changed) {
+          $Ansible.Changed = $false
+          function Get-Configuration { try { Get-IpamConfiguration -ErrorAction Stop } catch { $null } }
+          if (-not (Get-Configuration)) {
             Invoke-IpamServerProvisioning -WidSchemaPath "$env:windir\System32\ipam\Database" -Force | Out-Null
+            $Ansible.Changed = $true
+          }
+          # Three policies: DHCP, DNS, and domain controllers with NPS.
+          if (@(Get-GPO -All -Domain $Domain | Where-Object DisplayName -Like "${Prefix}_*").Count -lt 3) {
             Invoke-IpamGpoProvisioning -Domain $Domain -GpoPrefixName $Prefix -IpamServerFqdn "$env:COMPUTERNAME.$Domain" -Force
+            $Ansible.Changed = $true
+          }
+          if ((Get-Configuration).ProvisioningMethod -ne 'Automatic') {
             Set-IpamConfiguration -ProvisioningMethod Automatic -GpoPrefix $Prefix -Force
+            $Ansible.Changed = $true
+          }
+          if (-not (Get-IpamDiscoveryDomain | Where-Object Name -EQ $Domain)) {
             Add-IpamDiscoveryDomain -Name $Domain
+            $Ansible.Changed = $true
           }
         parameters:
           Domain: "{{ dns_suffix }}"

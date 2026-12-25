@@ -24,9 +24,9 @@
           [IO.File]::WriteAllBytes("C:\pki\$Name.crl", [Convert]::FromBase64String($Crl))
           if ($Ansible.Changed) {
             New-WebVirtualDirectory -Site 'Default Web Site' -Name pki -PhysicalPath C:\pki | Out-Null
-            Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location 'Default Web Site/pki' `
-              -Filter system.webServer/security/requestFiltering -Name allowDoubleEscaping -Value $true
           }
+          Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location 'Default Web Site/pki' `
+            -Filter system.webServer/security/requestFiltering -Name allowDoubleEscaping -Value $true
         parameters:
           Name: "{{ pki_root_name }}"
           Crt: "{{ pki_root_files.result.crt }}"

@@ -37,8 +37,10 @@ works, so a failure is usually near the end of the last lines.
 **One Windows server is unreachable.** Its start script may have failed. In the AWS console, *Actions, Monitor and
 troubleshoot, Get instance screenshot*. The log is on the server, in `C:\ProgramData\Amazon\EC2Launch\log\agent.log`.
 
-**`cannot open a tunnel through admin@...`** The server of Guacamole does not answer, or port 1234 is already used on your
-computer: `lsof -i :1234`.
+**`cannot open a tunnel through admin@...`** The server of Guacamole does not answer. Look at it in the AWS console.
+
+**`demo_password changed`.** Windows servers get their password at their first start only. Put the first one back, or destroy
+the demo and build it again.
 
 **A single role fails again and again.** Run only its playbook, with details:
 

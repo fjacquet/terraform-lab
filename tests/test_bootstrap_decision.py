@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ANSIBLE = Path(__file__).resolve().parents[1] / "ansible"
 DECISION = ANSIBLE / "tasks/bootstrap_decision.yml"
@@ -88,3 +89,43 @@ def decide(tmp_path, *, probe, power="", install=True, reinstall=""):
 )
 def test_decision_fails_closed(tmp_path, kwargs, expected):
     assert decide(tmp_path, **kwargs) == expected
+
+
+@pytest.mark.parametrize(
+    ("reinstall", "accepted"),
+    [("", True), ("c1", True), ("c3", False), ("c9", False)],
+)
+def test_reinstall_of_a_node_not_marked_for_it_is_refused(
+    tmp_path, reinstall, accepted
+):
+    playbook = tmp_path / "play.yml"
+    playbook.write_text(
+        "- hosts: localhost\n  gather_facts: false\n  tasks:\n"
+        f"    - ansible.builtin.include_tasks: {ANSIBLE}/tasks/bootstrap_reinstall.yml\n"
+    )
+    hosts = tmp_path / "hosts.yml"
+    hosts.write_text(
+        "all: {children: {compute: {hosts: {c1: {install: true}, c3: {install: false}}}}}"
+    )
+    cmd = [
+        str(Path(sys.executable).parent / "ansible-playbook"),
+        *("-i", str(hosts), "-e", f"reinstall={reinstall}", str(playbook)),
+    ]
+    done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert (done.returncode == 0) == accepted, done.stdout
+    assert accepted or "install: true" in done.stdout
+
+
+def test_bootstrap_ends_once_the_new_system_answers():
+    play = yaml.safe_load((ANSIBLE / "bootstrap.yml").read_text())[-1]
+    names = [task["name"] for task in play["tasks"]]
+    # The system being replaced has the same name: wait until it is gone.
+    assert names[-3:] == [
+        "The old system is gone",
+        "Forget the key of the old system",
+        "The new system answers with its name",
+    ]
+    last = play["tasks"][-1]
+    assert last["retries"] * last["delay"] >= 3600
+    # The installer has its own temporary key: it must not be remembered.
+    assert "UserKnownHostsFile=/dev/null" in last["ansible.builtin.command"]["argv"]

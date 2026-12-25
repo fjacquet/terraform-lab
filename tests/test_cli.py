@@ -16,6 +16,7 @@ SETTINGS = {
     "installers": [],
     "installers_bucket": "vendor-files",
     "aws_profile": "lab",
+    "demo_password": "NotS0S3cr3t!",
 }
 OUTPUTS = {
     "playbooks": ["playbooks/guacamole.yml", "playbooks/dc.yml"],
@@ -42,6 +43,7 @@ def repo(tmp_path, monkeypatch):
     world = SimpleNamespace(
         path=tmp_path,
         ran=[],
+        workspaces={},
         fail=None,
         settings=SETTINGS,
         outputs=OUTPUTS,
@@ -52,9 +54,11 @@ def repo(tmp_path, monkeypatch):
     def run(step):
         line = " ".join([Path(step.cmd[0]).name, *step.cmd[1:]])
         world.ran.append(line)
+        world.workspaces[line] = dict(step.env).get("TF_WORKSPACE")
         return 1 if world.fail and world.fail in line else 0
 
     def capture(step, stdin=""):
+        world.workspaces[" ".join(step.cmd[:2])] = dict(step.env).get("TF_WORKSPACE")
         return json.dumps(
             json.dumps(world.settings)
             if "console" in step.cmd
@@ -65,7 +69,7 @@ def repo(tmp_path, monkeypatch):
     def tunnel(bastion_ip, private_key, known_hosts):
         world.tunnels.append(f"open {bastion_ip} {private_key}")
         try:
-            yield
+            yield 4321
         finally:
             world.tunnels.append("close")
 
@@ -86,7 +90,6 @@ def test_build_order(repo):
     assert cli.main(["build", "acme"]) == 0
     order = [
         "ansible-galaxy collection install",
-        "tofu workspace select -or-create=true acme",
         "tofu apply",
         "playbooks/base.yml",
         "playbooks/guacamole.yml",
@@ -113,7 +116,7 @@ def test_without_yes_tofu_asks(repo):
 def test_first_run_initialises_tofu(repo):
     (repo.path / "tf/.terraform").rmdir()
     cli.main(["build", "acme"])
-    assert position(repo, "tofu init") < position(repo, "tofu workspace")
+    assert position(repo, "tofu init") < position(repo, "tofu apply")
 
 
 @pytest.mark.parametrize("failing", ["ansible-galaxy", "tofu apply", "base.yml"])
@@ -125,8 +128,7 @@ def test_build_stops_at_first_failure(repo, failing):
 
 def test_validate_creates_nothing(repo):
     assert cli.main(["validate", "acme"]) == 0
-    # Without its workspace, the plan would compare with the servers of another demo.
-    assert position(repo, "workspace select") < position(repo, "tofu plan")
+    assert any("tofu plan" in line for line in repo.ran)
     assert not any("apply" in line or "ansible" in line for line in repo.ran)
 
 
@@ -208,11 +210,14 @@ def test_build_prints_access(repo, capsys):
     assert "http://198.51.100.9:8080/guacamole/" in capsys.readouterr().out
 
 
-def test_vault_reaches_every_playbook(repo, tmp_path):
+def test_vault_reaches_every_physical_playbook_and_no_aws_one(repo, tmp_path):
     (repo.path / "ansible/vault.yml").touch()
     secret = tmp_path / "pass"
     secret.touch()
     cli.main(["build", "acme", "--vault-password-file", str(secret)])
+    assert not any("vault" in line for line in repo.ran)
+    repo.ran.clear()
+    cli.main(["build", "physical", "--vault-password-file", str(secret)])
     playbooks = [line for line in repo.ran if line.startswith("ansible-playbook")]
     assert playbooks and all(
         "-e @vault.yml" in line and str(secret) in line for line in playbooks
@@ -265,6 +270,7 @@ def test_real_tunnel_retries_then_always_closes(monkeypatch):
 
     monkeypatch.setattr(real, "start", start)
     monkeypatch.setattr(real, "listening", lambda port: len(started) > 1)
+    monkeypatch.setattr(real, "free_port", lambda: 4321)
     monkeypatch.setattr(real, "pause", lambda: None)
     with (
         pytest.raises(RuntimeError, match="playbook"),
@@ -274,7 +280,8 @@ def test_real_tunnel_retries_then_always_closes(monkeypatch):
     assert len(started) == 2 and len(stopped) == 2
     assert started[0][started[0].index("-i") + 1] == "/keys/demo"
     assert (
-        "admin@198.51.100.9" in started[0]
+        started[0][started[0].index("-D") + 1] == "4321"
+        and "admin@198.51.100.9" in started[0]
         and "UserKnownHostsFile=/x/known" in started[0]
     )
 
@@ -288,3 +295,48 @@ def test_installers_are_looked_for_before_anything_is_created(repo, code, create
     assert "--profile lab" in look
     assert "--bucket vendor-files" in look and "--key ex.iso" in look
     assert any("apply" in line for line in repo.ran) == created
+
+
+def test_two_demos_never_share_a_tunnel(repo):
+    from demo import tunnel as real
+
+    assert len({real.free_port() for _ in range(5)}) > 1
+    cli.main(["build", "acme"])
+    playbooks = [line for line in repo.ran if line.startswith("ansible-playbook")]
+    assert playbooks and all("-e tunnel_port=4321" in line for line in playbooks)
+
+
+@pytest.mark.parametrize("verb", ["validate", "build", "destroy"])
+def test_opentofu_never_depends_on_the_workspace_selected_by_another_demo(repo, verb):
+    assert cli.main([verb, "acme"]) == 0
+    seen = {
+        line: name
+        for line, name in repo.workspaces.items()
+        if line.startswith(
+            ("tofu plan", "tofu apply", "tofu destroy", "tofu output", "tofu console")
+        )
+    }
+    assert seen and set(seen.values()) == {"acme"}
+
+
+def test_the_workspace_reaches_the_command(tmp_path):
+    step = cli.Step(
+        ("sh", "-c", "echo $TF_WORKSPACE"), tmp_path, (("TF_WORKSPACE", "acme"),)
+    )
+    assert cli.capture(step).strip() == "acme"
+
+
+def test_password_cannot_change_while_the_demo_exists(repo, capsys):
+    """Windows servers get theirs at their first start only."""
+    folder = repo.path / "ansible/inventory/aws"
+    folder.mkdir(parents=True)
+    (folder / "acme.yml").write_text(
+        json.dumps({"all": {"vars": {"demo_password": "An0therOne!!"}}})
+    )
+    assert cli.main(["build", "acme"]) == 2
+    assert "demo_password" in capsys.readouterr().err
+    assert not any("apply" in line for line in repo.ran)
+    (folder / "acme.yml").write_text(
+        json.dumps({"all": {"vars": {"demo_password": "NotS0S3cr3t!"}}})
+    )
+    assert cli.main(["build", "acme"]) == 0

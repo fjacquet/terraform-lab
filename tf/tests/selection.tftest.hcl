@@ -367,3 +367,43 @@ run "password_breaking_the_boot_script" {
 
   expect_failures = [var.demo_password]
 }
+
+run "password_with_percent" {
+  command = plan
+
+  variables {
+    demo_password = "Secret%Host123"
+  }
+
+  expect_failures = [var.demo_password]
+}
+
+run "password_with_backslash" {
+  command = plan
+
+  variables {
+    demo_password = "Secret\\Host123"
+  }
+
+  expect_failures = [var.demo_password]
+}
+
+run "password_with_hash" {
+  command = plan
+
+  variables {
+    demo_password = "Secret#Host123"
+  }
+
+  expect_failures = [var.demo_password]
+}
+
+run "password_with_semicolon" {
+  command = plan
+
+  variables {
+    demo_password = "Secret;Host123"
+  }
+
+  expect_failures = [var.demo_password]
+}

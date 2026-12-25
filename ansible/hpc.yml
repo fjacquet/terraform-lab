@@ -77,6 +77,29 @@
       when: platform == 'physical'
       tags: [rails]
 
+# Reboots are never done by a handler, only here and only if hpc_allow_reboot. Before /shared: the restart loads the DOCA
+# drivers and brings the rails up. First a play on every node at once, to name all those that wait; then one at a time.
+- name: Physical nodes that wait for a restart
+  hosts: login:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Look for them
+      ansible.builtin.include_role:
+        name: host_reboot
+        tasks_from: check
+      when: platform == 'physical'
+
+- name: Physical reboot if needed
+  hosts: login:compute
+  become: true
+  gather_facts: false
+  serial: 1
+  roles:
+    - role: host_reboot
+      when: platform == 'physical'
+
 # Physical only: /shared from PowerScale over RDMA on every node, the login included, before the plays that write to it.
 - name: Physical /shared (NFS over RDMA)
   hosts: login:compute
@@ -215,16 +238,6 @@
   roles:
     - role: artis3n.tailscale.machine
       when: tailscale_authkey | default('') | length > 0
-
-# Last: reboots are never done by a handler, only here, one node at a time and only if hpc_allow_reboot.
-- name: Physical reboot if needed
-  hosts: login:compute
-  become: true
-  gather_facts: false
-  serial: 1
-  roles:
-    - role: host_reboot
-      when: platform == 'physical'
 
 # Stops at the first check that fails.
 - name: Validation

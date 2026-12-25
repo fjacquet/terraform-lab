@@ -26,6 +26,7 @@
     owner: slurm
     group: slurm
     mode: "0644"
+  register: slurm_controller_conf
   notify: Restart slurmctld
 
 - name: Configure cgroup.conf (physical, served to compute nodes by configless)
@@ -36,6 +37,7 @@
     group: slurm
     mode: "0644"
   when: platform == 'physical'
+  register: slurm_controller_cgroup
   notify: Restart slurmctld
 
 - name: Start and enable slurmctld

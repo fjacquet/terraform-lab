@@ -20,7 +20,7 @@
       {{ inventory_hostname }}: refusing to install (it would wipe the disk). ssh rc={{ bootstrap_probe.rc }},
       answer='{{ bootstrap_probe.stdout | trim }}', error='{{ bootstrap_probe.stderr | default('') | trim }}',
       power='{{ bootstrap_power_state | default('') }}'. A fresh node must be unreachable AND powered Off. To force:
-      -e reinstall={{ inventory_hostname }} (then ssh-keygen -R for its address).
+      -e reinstall={{ inventory_hostname }}.
   when:
     - install | default(false) | bool
     - not bootstrap_forced | bool

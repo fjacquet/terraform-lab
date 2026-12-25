@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from aws import ANSIBLE, inventory, play
+from aws import ANSIBLE, inventory, play, tasks_in
 
 EXCLUDED = {
     path.rstrip("/").removeprefix("roles/")
@@ -114,21 +114,6 @@ def test_catalogue_role_is_ready(role):
     )
     # A build that says "ready" has asked the service itself.
     assert "until:" in text or "failed_when:" in text
-
-
-def tasks_in(node):
-    """Every mapping of a YAML document, blocks included."""
-    if isinstance(node, dict):
-        yield node
-    children = (
-        node.values()
-        if isinstance(node, dict)
-        else node
-        if isinstance(node, list)
-        else ()
-    )
-    for child in children:
-        yield from tasks_in(child)
 
 
 SCRIPTS = {

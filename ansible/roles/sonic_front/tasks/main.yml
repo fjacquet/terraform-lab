@@ -73,7 +73,7 @@
   dellemc.enterprise_sonic.sonic_roce:
     config:
       roce_enable: true
-      pfc_priorities: "{{ sonic_front_pfc_priorities }}"
+      pfc_priority: "{{ sonic_front_pfc_priorities }}"
     state: merged
   check_mode: "{{ ansible_check_mode or not (sonic_front_apply | bool) }}"
   register: sonic_front_roce

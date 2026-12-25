@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import jinja2
 import yaml
 from conftest import PHYSICAL_HOSTS
 
@@ -100,3 +101,29 @@ def test_slurm_conf_paths_match_the_scripts_slurm_node_installs():
     assert slurm["slurm_prolog_glob"] == node["slurm_node_prolog_dir"] + "/*"
     assert slurm["slurm_task_prolog"] == node["slurm_node_task_prolog"]
     assert slurm["slurm_health_check_program"] == node["slurm_node_check_script"]
+
+
+def test_nodes_restart_slurmd_when_the_configuration_of_the_controller_changes(
+    tmp_path,
+):
+    task = yaml.safe_load((SLURM / "tasks/node.yml").read_text())[0]
+    assert task["notify"] == "Restart slurmd"
+    content = task["ansible.builtin.copy"]["content"]
+
+    def options(checksum):
+        login = {
+            "slurm_controller_conf": {"checksum": checksum},
+            "slurm_controller_cgroup": {"skipped": True},
+        }
+        return (
+            jinja2.Environment()
+            .from_string(content)
+            .render(groups={"login": ["login"]}, hostvars={"login": login})
+        )
+
+    assert options("aaa") != options("bbb") and "--conf-server login:6817" in options(
+        "aaa"
+    )
+    controller = (SLURM / "tasks/controller.yml").read_text()
+    assert "register: slurm_controller_conf" in controller
+    assert "register: slurm_controller_cgroup" in controller

@@ -67,6 +67,13 @@
       loop: "{{ pf_secrets }}"
       when: pf_platform == 'physical'
 
+    - name: The Grafana password survives its configuration file
+      ansible.builtin.assert:
+        that: hostvars[groups['all'] | first]['vault_grafana_admin_password'] is not search('[#;]')
+        fail_msg: "vault_grafana_admin_password: # or ; starts a comment in grafana.ini, choose other characters"
+        quiet: true
+      when: pf_platform == 'physical'
+
     - name: PXE inputs are filled in
       ansible.builtin.assert:
         that:

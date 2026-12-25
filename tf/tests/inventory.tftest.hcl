@@ -144,6 +144,11 @@ run "web" {
   }
 
   assert {
+    condition     = toset([for page in yamldecode(local_file.inventory.content).all.vars.web_pages : page.host]) == toset([for page in local.pages : page.host]) && yamldecode(local_file.inventory.content).all.vars.letsencrypt_staging == false
+    error_message = "Ansible receives the pages and the kind of certificate"
+  }
+
+  assert {
     condition     = output.access["wac"] == "https://wac.${replace(output.bastion_ip, ".", "-")}.sslip.io/"
     error_message = "under a public name with a certificate"
   }

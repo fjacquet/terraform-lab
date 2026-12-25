@@ -1,7 +1,10 @@
-# Before install: the package starts slurmd on first install, it must already be configless
+# Before install: the package starts slurmd on first install, it must already be configless.
+# The checksums restart slurmd when the controller has a new configuration: every slurmd must know every node.
 - name: Point slurmd at the controller (configless)
   ansible.builtin.copy:
     content: |
+      # slurm.conf {{ hostvars[groups['login'][0]].slurm_controller_conf.checksum }}
+      # cgroup.conf {{ hostvars[groups['login'][0]].slurm_controller_cgroup.checksum | default('none') }}
       SLURMD_OPTIONS="--conf-server login:6817"
     dest: /etc/default/slurmd
     owner: root

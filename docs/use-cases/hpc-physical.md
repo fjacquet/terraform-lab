@@ -40,7 +40,7 @@ uv run demo build physical --vault-password-file <file>
 
 ### 2. Install one machine
 
-In the inventory, set `install: true` on one node only. `build` starts it from the network, once, and only if it is off **and** unreachable. **Set it back to `false` afterwards**, or it could be installed again. To force: `--reinstall <node>`.
+In the inventory, set `install: true` on one node only. `build` starts it from the network, once, and only if it is off **and** unreachable. **Set it back to `false` afterwards**, or it could be installed again. To install a running node again, also set `install: true`, then `--reinstall <node>`. `build` waits until the new system answers, up to an hour.
 
 ### 3. Look at the switches without touching them
 
@@ -57,6 +57,8 @@ The exercises of the [computing cluster](hpc.md) are the same. Read the number o
 ## Operate it
 
 Nothing restarts by itself: machines only reboot with `hpc_allow_reboot: true`, one at a time.
+
+After the first installation of the NVIDIA drivers a reboot is needed before `/shared` can be mounted. Without `hpc_allow_reboot`, `build` stops there and names the machines: reboot them, then build again.
 
 | Alert | Meaning | What to do |
 |---|---|---|

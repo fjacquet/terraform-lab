@@ -84,3 +84,13 @@ def test_etc_hosts_template_renders_with_the_physical_inventory():
 def test_tailscale_play_reaches_only_the_login():
     play = next(p for p in plays() if "Tailscale" in p["name"])
     assert play["hosts"] == ["login"]
+
+
+def test_nodes_restart_before_they_mount_the_storage():
+    # The restart loads the DOCA drivers and brings the rails up: /shared needs both.
+    names = [play["name"] for play in plays()]
+    order = [names.index(name) for name in (
+        "Physical rails (MTU, addresses, QoS, IRQ)", "Physical nodes that wait for a restart",
+        "Physical reboot if needed", "Physical /shared (NFS over RDMA)",
+    )]  # fmt: skip
+    assert order == sorted(order)

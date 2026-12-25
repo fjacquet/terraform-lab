@@ -92,6 +92,7 @@
     dest: "{{ pxe_tftp_root }}/grub/grub.cfg-01-{{ hostvars[item].mgmt_mac | upper | replace(':', '-') }}"
     state: link
   loop: "{{ __pxe_install_nodes }}"
+  when: hostvars[item].mgmt_mac | upper != hostvars[item].mgmt_mac | lower
 
 - name: Autoinstall seed directory of each node
   ansible.builtin.file:

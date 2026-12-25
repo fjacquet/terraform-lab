@@ -4,15 +4,15 @@
   register: linux_data_disks_found
   changed_when: false
 
-- name: Format and mount the new ones
+- name: Format the new ones, mount them all
   ansible.builtin.include_tasks: disk.yml
-  loop: "{{ linux_data_disks_new }}"
+  loop: "{{ linux_data_disks_pairs }}"
   loop_control:
     loop_var: linux_data_disks_item
     label: "{{ linux_data_disks_item | join(' on ') }}"
   vars:
-    # New: a whole disk without partition or file system.
-    linux_data_disks_new: >-
+    # Every whole disk without partitions, already formatted or not: after an interrupted run each one keeps its folder.
+    linux_data_disks_pairs: >-
       {{ (linux_data_disks_found.stdout | from_json).blockdevices
-         | selectattr('type', 'equalto', 'disk') | rejectattr('children', 'defined') | rejectattr('fstype')
+         | selectattr('type', 'equalto', 'disk') | rejectattr('children', 'defined') | rejectattr('fstype', 'equalto', 'swap')
          | sort(attribute='size') | map(attribute='path') | zip(linux_data_disks_mounts) }}

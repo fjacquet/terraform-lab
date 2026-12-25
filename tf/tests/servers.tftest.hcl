@@ -148,7 +148,7 @@ run "efa_off" {
 }
 
 run "efa_on" {
-  command = plan
+  command = apply
 
   variables {
     roles          = { hpc-compute = 2 }
@@ -170,6 +170,11 @@ run "efa_on" {
   assert {
     condition     = module.servers["hpc-compute"].efa_interfaces == 2 && module.servers["hpc-compute"].elastic_ips == 2
     error_message = "each EFA node has its interface and a public address"
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.efa) == 1 && alltrue([for rule in aws_vpc_security_group_egress_rule.efa : rule.referenced_security_group_id == rule.security_group_id && rule.ip_protocol == "-1"])
+    error_message = "EFA traffic only leaves towards a named group, never towards a range"
   }
 
   assert {

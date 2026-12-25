@@ -4,6 +4,13 @@
 - name: Preflight
   ansible.builtin.import_playbook: preflight.yml
 
+- name: Node to install again
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: It must be marked for it
+      ansible.builtin.include_tasks: tasks/bootstrap_reinstall.yml
+
 # 1. The S3248 first. Applied only with sonic_mgmt_apply=true (a --check run shows the commands). One at a time.
 - name: S3248 (OOB and boot network)
   hosts: switches_mgmt
@@ -93,3 +100,42 @@
         reset_type: "{{ 'On' if bootstrap_system.json.PowerState | default('') == 'Off' else 'ForceRestart' }}"
       when: bootstrap_install | bool
       no_log: true
+
+    - name: The old system is gone
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: 22
+        state: stopped
+        timeout: 600
+      when: bootstrap_install | bool
+
+    # One at a time: they all write the same file.
+    - name: Forget the key of the old system
+      ansible.builtin.known_hosts:
+        name: "{{ ansible_host }}"
+        state: absent
+      throttle: 1
+      when: bootstrap_install | bool
+
+    # Start of the server, download of the image, installation, restart. The installer answers too, with another name and a
+    # temporary key: nothing is remembered here.
+    - name: The new system answers with its name
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -o
+          - BatchMode=yes
+          - -o
+          - ConnectTimeout=5
+          - -o
+          - StrictHostKeyChecking=no
+          - -o
+          - UserKnownHostsFile=/dev/null
+          - "ubuntu@{{ ansible_host }}"
+          - hostname
+      register: bootstrap_answer
+      changed_when: false
+      until: bootstrap_answer.rc == 0 and bootstrap_answer.stdout | trim == inventory_hostname
+      retries: 180
+      delay: 20
+      when: bootstrap_install | bool

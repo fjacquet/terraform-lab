@@ -79,11 +79,19 @@
     daemon_reload: "{{ host_base_governor_unit is changed }}"
 
 # The kernel flavor must match the DOCA metapackage (audit D3/H4): -generic for doca-ofed-generic, HWE otherwise.
+# uname says -generic for both: only the name of the package tells them apart.
+- name: Kernel packages
+  ansible.builtin.command: dpkg-query --show --showformat='${Package} ${db:Status-Status}\n' 'linux-image-generic*'
+  register: host_base_kernels
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: Kernel flavor matches doca_package
   ansible.builtin.assert:
     that: >-
-      ('hwe' in doca_package) == ('hwe' in ansible_facts['kernel'])
-      and ('-generic' in ansible_facts['kernel'] or 'hwe' in doca_package)
+      ('hwe' in doca_package) == (host_base_kernels.stdout is search('linux-image-generic-hwe\S* installed'))
+      and '-generic' in ansible_facts['kernel']
     fail_msg: "Kernel {{ ansible_facts['kernel'] }} does not match doca_package {{ doca_package }}."
     quiet: true
 

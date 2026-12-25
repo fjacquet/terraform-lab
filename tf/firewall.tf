@@ -56,6 +56,17 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   ip_protocol       = "-1"
 }
 
+# EFA traffic is only allowed by a rule that names a group: a range, even 0.0.0.0/0, does not cover it.
+# https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-start.html
+resource "aws_vpc_security_group_egress_rule" "efa" {
+  for_each = toset([for role, entry in local.catalogue : role if entry.efa])
+
+  security_group_id            = aws_security_group.this[each.key].id
+  description                  = "EFA between the servers of the role"
+  referenced_security_group_id = aws_security_group.this[each.key].id
+  ip_protocol                  = "-1"
+}
+
 resource "aws_vpc_security_group_ingress_rule" "this" {
   for_each = { for rule in local.rules : "${rule.group}|${rule.source}|${rule.port}|${rule.cidr}" => rule }
 
