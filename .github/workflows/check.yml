@@ -16,10 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # gitleaks reads the history
-          persist-credentials: false
+      # Not actions/checkout: it stops on `stash`, a submodule without an address. Full depth: gitleaks reads the history.
+      - run: |
+          git init --quiet .
+          git fetch --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
       # Installs the versions pinned in mise.toml.
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       - run: uv sync --locked
