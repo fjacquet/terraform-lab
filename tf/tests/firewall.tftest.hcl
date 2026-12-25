@@ -73,7 +73,7 @@ run "every_role" {
   command = plan
 
   variables {
-    roles = { guacamole = 1, dc = 1, dhcp = 1, fs = 1, sofs = 1, ipam = 1, nps = 1, mgmt = 1, wac = 1, wds = 1, wsus = 1, da = 1, pki-rca = 1, pki-ica = 1, pki-crl = 1, pki-ndes = 1, adfs = 1, rdsh = 1, sql = 1, sharepoint = 1, exchange = 1, glpi = 1, redis = 1, vault = 1, bsd = 1, oracle = 1, simpana = 1, nbu = 1, hpc-login = 1, hpc-compute = 1 }
+    roles = { guacamole = 1, dc = 1, dhcp = 1, fs = 1, sofs = 2, ipam = 1, nps = 1, mgmt = 1, wac = 1, wds = 1, wsus = 1, da = 1, pki-rca = 1, pki-ica = 1, pki-crl = 1, pki-ndes = 1, adfs = 1, rdsh = 1, sql = 1, sharepoint = 1, exchange = 1, glpi = 1, redis = 1, vault = 1, bsd = 1, oracle = 1, simpana = 1, nbu = 1, hpc-login = 1, hpc-compute = 1 }
   }
 
   assert {

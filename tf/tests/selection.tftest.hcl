@@ -407,3 +407,37 @@ run "password_with_semicolon" {
 
   expect_failures = [var.demo_password]
 }
+
+# Storage Spaces Direct in virtual machines: two or three servers.
+run "cluster_of_one" {
+  command = plan
+
+  variables {
+    roles = { sofs = 1 }
+  }
+
+  expect_failures = [var.roles]
+}
+
+run "cluster_of_four" {
+  command = plan
+
+  variables {
+    roles = { sofs = 4 }
+  }
+
+  expect_failures = [var.roles]
+}
+
+run "cluster_of_three" {
+  command = plan
+
+  variables {
+    roles = { sofs = 3 }
+  }
+
+  assert {
+    condition     = length(module.servers["sofs"].disks) == 6
+    error_message = "two disks for the pool in each server"
+  }
+}

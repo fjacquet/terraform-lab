@@ -31,7 +31,7 @@ Generated from `catalogue.yaml` by `uv run scripts/generate_docs.py`. Do not edi
 | `redis` | debian | t3.medium | guacamole | ready |
 | `sharepoint` | windows | m7i.xlarge | dc, sql, guacamole | ready, needs a vendor file |
 | `simpana` | windows | m7i.xlarge | guacamole | ready, needs a vendor file |
-| `sofs` | windows | t3.medium | dc, guacamole | ready |
+| `sofs` | windows | m7i.large | dc, guacamole | ready |
 | `sql` | sql | m7i.large | dc, guacamole | ready |
 | `vault` | debian | t3.medium | guacamole | ready |
 | `wac` | windows | t3.medium | guacamole | ready |

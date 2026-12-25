@@ -55,6 +55,11 @@ variable "roles" {
   }
 
   validation {
+    condition     = lookup(var.roles, "sofs", 0) != 1
+    error_message = "sofs is a cluster: ask for 2 or 3 servers."
+  }
+
+  validation {
     condition     = alltrue([for count in values(var.roles) : count >= 0 && floor(count) == count])
     error_message = "The number of servers of a role must be a whole number, 0 or more."
   }

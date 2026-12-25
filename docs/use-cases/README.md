@@ -14,7 +14,7 @@ everywhere, see [accounts](../accounts.md).
 | [Address distribution: DHCP](dhcp.md) | `dhcp` | A DHCP server authorised in the domain, its ranges, options and reservations, and two servers that share the work |
 | [Remote access without a VPN client: DirectAccess](directaccess.md) | `da` | Portable computers of the domain reach the company as soon as they are online, without anything to start |
 | [Mail: Exchange Server](exchange.md) | `exchange` | Mail, calendars and contacts on servers the customer owns, with the current version, the Subscription Edition |
-| [Failover cluster](failover-cluster.md) | `sofs` | Several servers answer as one, and the group survives the loss of a member |
+| [Failover cluster](failover-cluster.md) | `sofs` | A share that stays open while one of its servers goes down, without any shared disk array |
 | [Single sign-on: AD FS](federation.md) | `adfs` | One login for applications inside and outside the company, with the accounts of the domain |
 | [File server](file-server.md) | `fs` | Shared folders that only show people what they can open, encrypted on the way, on a disk that removes duplicates |
 | [Another system: FreeBSD](freebsd.md) | `bsd` | The kit is not limited to Windows and Linux: a third system comes from the same settings file |

@@ -47,7 +47,7 @@ run "sofs" {
   command = plan
 
   variables {
-    roles = { sofs = 1 }
+    roles = { sofs = 2 }
   }
 
   assert {
