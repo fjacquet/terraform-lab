@@ -29,6 +29,10 @@ ROOT_CA = {
     "Install-AdcsCertificationAuthority": "authority", "Add-CACrlDistributionPoint": "",
     "Add-CAAuthorityInformationAccess": "", "Restart-Service": "", "certutil.exe": "",
 }  # fmt: skip
+CLUSTER_STORAGE = {
+    "Set-ClusterQuorum": "witness", "Enable-ClusterStorageSpacesDirect": "pool", "Set-StorageHealthSetting": "",
+    "New-Volume": "volume", "Add-ClusterScaleOutFileServerRole": "server",
+}  # fmt: skip
 # How the scripts look at what exists. SharePoint and IPAM refuse to create the same thing twice.
 READERS = """
 function Import-Module {} ; function Start-Sleep {}
@@ -48,11 +52,17 @@ function Get-IpamConfiguration { if (-not $has.database) { Write-Error 'no datab
 function Get-IpamDiscoveryDomain { if ($has.domain) { [pscustomobject]@{ Name = 'ez-lab.xyz' } } }
 function Get-ItemProperty { [pscustomobject]@{ Active = $(if ($has.authority) { 'EZLAB-ROOT' }) } }
 function Get-CACrlDistributionPoint {} ; function Remove-CACrlDistributionPoint {}
+function Get-ClusterQuorum { [pscustomobject]@{ QuorumResource = $(if ($has.witness) { 'File Share Witness' }) } }
+function Get-ClusterStorageSpacesDirect { [pscustomobject]@{ State = $(if ($has.pool) { 'Enabled' } else { 'Disabled' }) } }
+function Get-StorageSubSystem { 'Clustered Windows Storage on sofs' }
+function Get-VirtualDisk { if ($has.volume) { 'files' } }
+function Get-ClusterGroup { if ($has.server) { 'files' } }
 function Get-CAAuthorityInformationAccess {} ; function Remove-CAAuthorityInformationAccess {}
 """
 CASES = {
     "sharepoint": (FARM, {"Password": "x", "Account": "a", "Url": "u", "Public": "p", "Sql": "s"}),
     "ipam": (IPAM, {"Domain": "ez-lab.xyz", "Prefix": "EZIPAM"}),
+    "sofs": (CLUSTER_STORAGE, {"Witness": "w", "VolumeGB": 50}),
     "pki-rca": (ROOT_CA, {"Name": "EZLAB-ROOT", "Url": "http://pki"}),
 }  # fmt: skip
 
@@ -117,8 +127,9 @@ def test_next_build_finishes_the_work(tmp_path, playbook, broken):
     assert not second["failed"], second["failed"]
     assert set(names[names.index(broken) :]) <= set(second["calls"])
     assert not third["failed"]
-    # New-SPAlternateURL: its stand-in never remembers.
-    assert set(third["calls"]) <= {"New-SPAlternateURL"}
+    # Their stand-ins never remember.
+    assert set(third["calls"]) <= {"New-SPAlternateURL", "Set-StorageHealthSetting"}
+    assert third["changed"] == ("New-SPAlternateURL" in third["calls"])
 
 
 @pytest.mark.parametrize(

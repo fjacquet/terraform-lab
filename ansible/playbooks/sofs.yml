@@ -1,17 +1,33 @@
-# A cluster of every sofs server. Shared storage needs disks AWS does not share here: each server keeps its own.
-- name: Features and disks of the nodes
+# A cluster of every sofs server, with one storage made of their local disks (Storage Spaces Direct) and a share that
+# survives the loss of a server. Rules for virtual machines, followed here: two or three servers, two disks each, no cache,
+# a witness, no automatic replacement of disks, 30 seconds of patience for a slow one.
+# https://learn.microsoft.com/windows-server/storage/storage-spaces/storage-spaces-direct-in-vm
+- name: Features of the nodes
   hosts: sofs
   gather_facts: false
+  handlers:
+    - name: Restart
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+  pre_tasks:
+    - name: Wait 30 seconds for a disk before giving up
+      ansible.windows.win_regedit:
+        path: HKLM:\SYSTEM\CurrentControlSet\Services\spaceport\Parameters
+        name: HwTimeout
+        data: 30000
+        type: dword
+      notify: Restart
   roles:
-    - win_data_disks
     - role: win_features
       vars:
-        win_features_wanted: [File-Services, Failover-Clustering]
+        win_features_wanted: [FS-FileServer, Failover-Clustering]
 
-- name: Scale-out file server cluster
+- name: Cluster, storage and share
   hosts: sofs[0]
   gather_facts: false
   become: true
+  vars:
+    sofs_volume_gb: 50
   tasks:
     # Distributed: the name of the cluster answers with the addresses of its nodes. Any other address would have to be
     # declared to AWS.
@@ -22,7 +38,7 @@
           param([string[]]$Nodes)
           $Ansible.Changed = -not (Get-Service ClusSvc | Where-Object Status -EQ 'Running')
           if ($Ansible.Changed) {
-            New-Cluster -Name sofs -Node $Nodes -NoStorage -AdministrativeAccessPoint Dns `
+            New-Cluster -Name sofs -Node $Nodes -NoStorage -AdministrativeAccessPoint ActiveDirectoryAndDns `
               -ManagementPointNetworkType Distributed | Out-Null
           } else {
             $members = (Get-ClusterNode).Name
@@ -44,3 +60,97 @@
       until: sofs_nodes is succeeded and sofs_nodes.result == groups['sofs'] | length
       retries: 12
       delay: 10
+
+    # With two servers that stop seeing each other, the witness says which one goes on. It lives outside the cluster.
+    - name: Folder of the witness
+      ansible.windows.win_file:
+        path: C:\witness
+        state: directory
+      delegate_to: "{{ groups['dc'][0] }}"
+
+    - name: The cluster may write in it
+      ansible.windows.win_acl:
+        path: C:\witness
+        user: "{{ domain_netbios_name }}\\sofs$"
+        rights: FullControl
+        type: allow
+      delegate_to: "{{ groups['dc'][0] }}"
+
+    - name: Share it
+      ansible.windows.win_share:
+        name: witness
+        description: Witness of the cluster
+        path: C:\witness
+        full: "{{ domain_netbios_name }}\\sofs$"
+      delegate_to: "{{ groups['dc'][0] }}"
+
+    - name: Witness, storage pool, volume and file server
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Witness, [int]$VolumeGB)
+          $Ansible.Changed = $false
+          if (-not (Get-ClusterQuorum).QuorumResource) {
+            Set-ClusterQuorum -FileShareWitness $Witness | Out-Null
+            $Ansible.Changed = $true
+          }
+          if ((Get-ClusterStorageSpacesDirect).State -ne 'Enabled') {
+            Enable-ClusterStorageSpacesDirect -PoolFriendlyName sofs -CacheState Disabled -Confirm:$false | Out-Null
+            $Ansible.Changed = $true
+          }
+          # AWS repairs its disks itself.
+          Get-StorageSubSystem Clus* |
+            Set-StorageHealthSetting -Name System.Storage.PhysicalDisk.AutoReplace.Enabled -Value False
+          # Two copies with two servers, three with three.
+          if (-not (Get-VirtualDisk -FriendlyName files -ErrorAction SilentlyContinue)) {
+            New-Volume -StoragePoolFriendlyName sofs -FriendlyName files -FileSystem CSVFS_ReFS -Size ($VolumeGB * 1GB) | Out-Null
+            $Ansible.Changed = $true
+          }
+          if (-not (Get-ClusterGroup -Name files -ErrorAction SilentlyContinue)) {
+            Add-ClusterScaleOutFileServerRole -Name files | Out-Null
+            $Ansible.Changed = $true
+          }
+        parameters:
+          Witness: \\{{ groups['dc'][0] }}.{{ dns_suffix }}\witness
+          VolumeGB: "{{ sofs_volume_gb }}"
+      async: 3600
+      poll: 15
+
+    # The new name takes a few minutes to exist everywhere: try again until it does.
+    - name: Share a folder of the volume
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Domain)
+          $Ansible.Changed = $false
+          $folder = 'C:\ClusterStorage\files\shared'
+          if (-not (Test-Path $folder)) { New-Item $folder -ItemType Directory | Out-Null }
+          if (-not (Get-SmbShare -Name shared -ScopeName files -ErrorAction SilentlyContinue)) {
+            New-SmbShare -Name shared -Path $folder -ScopeName files -ContinuouslyAvailable $true `
+              -FullAccess "$Domain\Domain Admins" -ChangeAccess "$Domain\Domain Users" | Out-Null
+            $Ansible.Changed = $true
+          }
+          # The same rights on the folder as on the share.
+          (Get-SmbShare -Name shared -ScopeName files).PresetPathAcl | Set-Acl
+        parameters:
+          Domain: "{{ domain_netbios_name }}"
+      register: sofs_share
+      until: sofs_share is succeeded
+      retries: 20
+      delay: 30
+
+    - name: It opens from another server
+      ansible.windows.win_powershell:
+        error_action: stop
+        script: |
+          param([string]$Folder)
+          $Ansible.Changed = $false
+          Set-Content "$Folder\hello.txt" 'Written from another server'
+          $Ansible.Result = Get-Content "$Folder\hello.txt"
+        parameters:
+          Folder: \\files.{{ dns_suffix }}\shared
+      delegate_to: "{{ groups['dc'][0] }}"
+      register: sofs_answer
+      until: sofs_answer is succeeded and sofs_answer.result == 'Written from another server'
+      retries: 20
+      delay: 15

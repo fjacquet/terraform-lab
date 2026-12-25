@@ -78,5 +78,6 @@ Nothing here has run on a real server yet. Replay each check on the first build,
 
 ## Limits
 
+- Dell reports in its [labs](https://github.com/DellGEOS/AzureLocalHOLs/tree/main/admin-guides/03-DeployPhysicalServersWithMSLab) that machines refuse to start from WDS on Windows Server 2025, the version used here, and advises 2022. Microsoft does not confirm it, but has announced [the end of WDS](https://support.microsoft.com/en-us/help/5129631).
 - No computer can start from the network on AWS: the last step is told, not shown.
 - MDT, which the old lab used on top, was retired by Microsoft and is not installed.

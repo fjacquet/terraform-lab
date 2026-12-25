@@ -36,7 +36,10 @@ roles:
   # Windows services.
   dhcp: {image: windows, needs: [dc], order: 30, ports: {domain: [udp/67], dhcp: [tcp/647]}}
   fs: {image: windows, needs: [dc], order: 30, disks: {data: 100}}
-  sofs: {image: windows, needs: [dc], order: 30, disks: {cache: 100}, ports: {sofs: [tcp/3343, udp/3343]}}
+  # Storage Spaces Direct in virtual machines takes two or three servers.
+  sofs:
+    {image: windows, needs: [dc], order: 30, size: m7i.large, names: [sofs-0, sofs-1, sofs-2], disks: {pool1: 100, pool2: 100},
+     ports: {sofs: [tcp/3343, udp/3343]}}
   ipam: {image: windows, needs: [dc], order: 30, ports: {domain: [tcp/48885], mgmt: [tcp/48885]}}
   nps: {image: windows, needs: [dc], order: 30, ports: {vpc: [udp/1812-1813]}}
   mgmt: {image: windows, needs: [guacamole], order: 30, subnet: mgmt, public_ip: elastic}

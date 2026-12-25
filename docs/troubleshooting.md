@@ -123,7 +123,8 @@ uncertain first:
 1. **NetBackup**: the login that creates the token, the installation script on Debian, and its web page on port 443.
 2. **Commvault**: the silent installation of the agent on Linux, and the names of the services.
 3. **DirectAccess**, with one network card behind the address translation of AWS.
-4. **The `sofs` cluster**, whose name answers with the addresses of its nodes.
+4. **The `sofs` cluster**: whether Windows Server 2025 takes the disks of AWS in its storage pool, and its names, which answer
+   with the addresses of the nodes.
 5. **SharePoint and Exchange**, long installations with many prerequisites.
 6. **Windows Admin Center**: the port used by the current package.
 7. **WSUS**: the exact names of the products to synchronise.

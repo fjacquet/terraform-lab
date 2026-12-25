@@ -37,7 +37,10 @@ def test_exchange_prerequisites():
 
 
 def test_cluster_address_and_shares():
-    assert "-ManagementPointNetworkType Distributed" in text("playbooks/sofs.yml")
+    book = text("playbooks/sofs.yml")
+    assert "-ManagementPointNetworkType Distributed" in book
+    # A scale-out file server needs a computer account, and the witness gives its share to that of the cluster.
+    assert "-AdministrativeAccessPoint ActiveDirectoryAndDns" in book
     assert "'sofs' in group_names" in text("roles/win_server/defaults/main.yml")
 
 
@@ -64,3 +67,27 @@ def test_wds_answers_clients_even_after_a_first_start():
 def test_authority_is_configured_unless_one_is_active(name):
     # The key itself may already exist once the Windows feature is installed.
     assert "-Name Active" in text(f"playbooks/{name}.yml")
+
+
+def test_cluster_storage_follows_the_rules_for_virtual_machines():
+    # learn.microsoft.com/windows-server/storage/storage-spaces/storage-spaces-direct-in-vm
+    catalogue = yaml.safe_load((ANSIBLE.parent / "catalogue.yaml").read_text())["roles"]
+    assert len(catalogue["sofs"]["disks"]) >= 2 and len(catalogue["sofs"]["names"]) == 3
+    book = yaml.safe_load(text("playbooks/sofs.yml"))
+    # The pool only takes disks that nobody formatted.
+    assert "win_data_disks" not in str(book)
+    timeout = next(
+        t for t in book[0]["pre_tasks"] if "ansible.windows.win_regedit" in t
+    )
+    assert timeout["ansible.windows.win_regedit"]["data"] == 30000
+    script = text("playbooks/sofs.yml")
+    assert "-CacheState Disabled" in script and "AutoReplace.Enabled" in script
+
+
+def test_cluster_witness_is_not_a_member():
+    tasks = yaml.safe_load(text("playbooks/sofs.yml"))[1]["tasks"]
+    share = next(t for t in tasks if "ansible.windows.win_share" in t)
+    assert share["delegate_to"] == "{{ groups['dc'][0] }}"
+    assert "\\sofs$" in share["ansible.windows.win_share"]["full"]
+    # The last word: the share opens from a server that is not in the cluster.
+    assert tasks[-1]["delegate_to"] == "{{ groups['dc'][0] }}" and "until" in tasks[-1]
