@@ -15,6 +15,13 @@ uv sync                         # in this folder: installs the demo command and 
 - Another AWS profile than `default` goes in the settings as `aws_profile`.
 - Another key goes in as `ssh_public_key_path`. The private key must be in the same folder, without `.pub`.
 
+Not sure what is missing? This looks at the tools, the key and the access to AWS, and gives the command that fixes each
+point. It needs nothing but `bash`, and only reads:
+
+```bash
+scripts/doctor.sh
+```
+
 ## 2. Describe the demo
 
 ```bash
@@ -39,6 +46,7 @@ the way in. [Roles](roles.md) lists what each role brings.
 ## 3. Look before you pay
 
 ```bash
+scripts/doctor.sh acme        # are the servers and the quota available at AWS?
 uv run demo validate acme
 ```
 
