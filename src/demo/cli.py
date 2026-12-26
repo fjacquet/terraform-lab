@@ -128,9 +128,14 @@ def look_for_installers(demo: Demo, settings: dict) -> tuple[Step, ...]:
 
 
 def checked_settings(demo: Demo) -> dict:
-    settings = json.loads(
-        json.loads(capture(tofu(demo, "console", f"-var-file={demo.tfvars}"), SETTINGS))
-    )
+    answer = capture(tofu(demo, "console", f"-var-file={demo.tfvars}"), SETTINGS)
+    # Refused settings: OpenTofu explains, answers no JSON, and ends with 0 all the same.
+    try:
+        settings = json.loads(json.loads(answer))
+    except ValueError:
+        raise DemoError(
+            f"the settings in demos/{demo.name}.tfvars are refused, see above"
+        ) from None
     address = config.public_ip()
     for warning in config.warnings(settings, address, date.today()):
         print(f"warning: {warning}", file=sys.stderr)

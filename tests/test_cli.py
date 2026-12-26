@@ -330,3 +330,13 @@ def test_relative_vault_file_is_found_from_the_folder_of_ansible(repo, monkeypat
     (repo.path / "secret").touch()
     assert cli.main(["build", "physical", "--vault-password-file", "secret"]) == 0
     assert f"--vault-password-file {repo.path.resolve()}/secret" in repo.ran[-1]
+
+
+@pytest.mark.parametrize(
+    "answer", ["", "Warning: Due to the problems above\n(unknown)\n"]
+)
+def test_refused_settings_end_without_a_traceback(repo, monkeypatch, capsys, answer):
+    # OpenTofu explains the refusal on the error output, answers no JSON, and still ends with 0.
+    monkeypatch.setattr(cli, "capture", lambda step, stdin="": answer)
+    assert cli.main(["validate", "acme"]) == 2
+    assert "settings" in capsys.readouterr().err
