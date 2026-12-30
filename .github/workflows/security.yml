@@ -1,0 +1,14 @@
+# Known vulnerabilities in lockfiles and secrets in the tree, via fjacquet/ci.
+name: Security
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "11 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    uses: fjacquet/ci/.github/workflows/repo-security.yml@v1
